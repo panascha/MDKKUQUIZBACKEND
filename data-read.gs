@@ -299,7 +299,7 @@ function getPendingVotesReportsData(subjectParam, startTime) {
       var cats = [];
       try {
         var craw = String(qData[qi][6]).trim();
-        if (craw !== "") cats = (craw.indexOf("[") > -1) ? JSON.parse(craw.replace(/'/g, '"')) : [craw];
+        if (craw !== "") cats = (craw.indexOf("[") > -1) ? parseCatJson_(craw) : [craw];
       } catch (e) { cats = []; }
       for (var ci = 0; ci < cats.length; ci++) {
         if ((catToSubj[cats[ci]] || "") === cleanFilter) {
@@ -439,7 +439,7 @@ function getQuestionsArray(filterSubject, ss, startTime) {
     try {
       var catRaw = row[6].toString().trim();
       if (catRaw !== "") {
-        categories = (catRaw.indexOf("[") > -1) ? JSON.parse(catRaw.replace(/'/g, '"')) : [catRaw];
+        categories = (catRaw.indexOf("[") > -1) ? parseCatJson_(catRaw) : [catRaw];
       }
     } catch (err) { categories = ["Uncategorized"]; }
 
@@ -686,7 +686,7 @@ function getChangedSinceTimestamp(sinceStr, filterSubject, startTime) {
       var catRaw = qData[i][6].toString().trim();
       if (catRaw !== "") {
         categories = (catRaw.indexOf("[") > -1)
-          ? JSON.parse(catRaw.replace(/'/g, '"'))
+          ? parseCatJson_(catRaw)
           : [catRaw];
       }
     } catch (e) { categories = ["Uncategorized"]; }

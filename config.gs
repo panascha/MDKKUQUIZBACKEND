@@ -32,6 +32,14 @@ function execBudgetExhausted_() {
   return execRemainingMs_() < EXEC_FETCH_RESERVE_MS;
 }
 
+// เซลล์ category มีสองรูป: JSON จริง ["Alzheimer's disease"] และ pseudo-JSON เก่า ['a','b']
+// ต้องลอง JSON จริงก่อน — ถ้าแทน ' ด้วย " ทันที ชื่อหมวดที่มี apostrophe จะพัง (throw เหมือนเดิมถ้าทั้งสองแบบไม่ผ่าน)
+function parseCatJson_(raw) {
+  var s = String(raw);
+  try { return JSON.parse(s); }
+  catch (e) { return JSON.parse(s.replace(/'/g, '"')); }
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // AUDIT LOG — แยก spreadsheet ออกจาก SHEET_ID (คลังข้อสอบ) โดยสิ้นเชิง
 // เหตุผล: log การใช้งาน/prompt AI โตไม่จำกัด → ถ้าเขียนลง SHEET_ID เดียวกันจะดัน

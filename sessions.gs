@@ -52,7 +52,7 @@ function onSheetEdit(e) {
           try {
             var categories = [];
             if (catRaw.indexOf("[") > -1) {
-              categories = JSON.parse(catRaw.replace(/'/g, '"'));
+              categories = parseCatJson_(catRaw);
             } else {
               categories = [catRaw];
             }

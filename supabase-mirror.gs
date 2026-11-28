@@ -26,7 +26,9 @@
 */
 
 var SB_RPC_PATH = '/rest/v1/rpc/';
-var SB_QUESTION_CHUNK = 400;       // แถวต่อหนึ่ง POST — กัน payload บวมตอน adminImport
+// แถวต่อหนึ่ง POST — service_role รับ statement_timeout 8s จาก authenticator
+// วัด 2026-11-28: 400 แถว = 2.2s / 18.5s (สะดุดเป็นพักๆ), 50 แถว = 0.25–0.66s
+var SB_QUESTION_CHUNK = 50;
 var SB_SWEEP_CURSOR_PROP = 'SB_SWEEP_CURSOR';
 var SB_LOG_TAIL_ROWS = 2000;       // แถว Logs ท้ายสุดที่ sweep จะส่อง
 
@@ -470,6 +472,11 @@ function runSupabaseMirrorSweep() {
 
   // ตั้งแต่บรรทัดนี้ไปคือนอก lock แล้ว ยิง HTTP ได้
   var failed = false;
+  var errors = [];
+  var noteErr = function (fn, res) {
+    failed = true;
+    errors.push(fn + ': ' + (res ? res.error : 'no response'));
+  };
 
   // 0) คีย์ซ้ำ: ตรวจจาก snapshot ที่ถืออยู่แล้ว ไม่มีการอ่านชีทเพิ่ม และไม่แตะ failed
   //    (แถวซ้ำไม่ใช่ของค้างที่ sweep รอบหน้าจะเคลียร์ได้ ⇒ ห้ามใช้มันหยุด cursor)
@@ -480,18 +487,18 @@ function runSupabaseMirrorSweep() {
   // 1) ลบก่อนเสมอ: ถ้า upsert วิ่งก่อนแล้ว delete ล้ม ข้อที่ลบแล้วจะโผล่กลับมาให้นักศึกษาเห็น
   if (snapshot.deletedQids.length) {
     var dRes = sbCallNow_('soft_delete_questions', { p_ids: snapshot.deletedQids });
-    if (!dRes || dRes.error) failed = true;
+    if (!dRes || dRes.error) noteErr('soft_delete_questions', dRes);
   }
 
   // 2) ข้อที่ถูกแก้/นำเข้า — p_autocreate=false: ชีทยังอ้างหมวดที่ deleteCategory เพิ่งลบไป
   //    ถ้าปั้นคืนจะได้หมวดผีกลับมาทุกรอบ sweep (§9.11 ข้อ 5) ลิงก์ที่ข้ามคืนมาใน skippedLinks
   for (var i = 0; i < snapshot.questionRows.length; i += SB_QUESTION_CHUNK) {
-    if (execBudgetExhausted_()) { failed = true; break; }
+    if (execBudgetExhausted_()) { failed = true; errors.push('upsert_questions_batch: exec budget'); break; }
     var qRes = sbCallNow_('upsert_questions_batch', {
       p_rows: snapshot.questionRows.slice(i, i + SB_QUESTION_CHUNK),
       p_autocreate: false
     });
-    if (!qRes || qRes.error) failed = true;
+    if (!qRes || qRes.error) noteErr('upsert_questions_batch[' + i + ']', qRes);
   }
 
   // 3) slice เล็กทั้งห้า — แทนที่ทั้งก้อน ครอบคลุมทั้งการแก้และการลบในตัวเอง
@@ -505,15 +512,15 @@ function runSupabaseMirrorSweep() {
   for (var s = 0; s < slices.length; s++) {
     var rows = slices[s][1];
     if (!rows || !rows.length) continue;        // ว่าง = อ่านพลาด ⇒ ไม่ส่ง (§Q จะ RAISE อยู่ดี)
-    if (execBudgetExhausted_()) { failed = true; break; }
+    if (execBudgetExhausted_()) { failed = true; errors.push(slices[s][0] + ': exec budget'); break; }
     var sRes = sbCallNow_(slices[s][0], { p_rows: rows });
-    if (!sRes || sRes.error) failed = true;
+    if (!sRes || sRes.error) noteErr(slices[s][0], sRes);
   }
 
   // 4) log rows เอง
   if (snapshot.logRows.length) {
     var lRes = sbCallNow_('insert_logs_batch', { p_rows: snapshot.logRows });
-    if (!lRes || lRes.error) failed = true;
+    if (!lRes || lRes.error) noteErr('insert_logs_batch', lRes);
   }
 
   // 5) ★ cursor มาจาก "เวลาสูงสุดของแถว Logs ที่ประมวลผลจริง" ไม่ใช่ Date.now() ★
@@ -526,7 +533,8 @@ function runSupabaseMirrorSweep() {
   if (failed) {
     try {
       writeAdminLog('SYSTEM', 'MIRROR', 'SYSTEM', 'POSTGRES_MIRROR_FAIL', '',
-                    'sweep รอบนี้ไม่ครบ — ไม่ขยับ cursor', '', '', '');
+                    'sweep รอบนี้ไม่ครบ — ไม่ขยับ cursor', '',
+                    errors.slice(0, 5).join(' | ').slice(0, 4000), '');
     } catch (e) { console.error(e.message); }
   }
 }
@@ -957,7 +965,7 @@ function sbReadAllNow_(view, select, keyCol, filter) {
 function sbParseCatCell_(cell) {
   var raw = String(cell == null ? '' : cell);
   var arr;
-  try { arr = JSON.parse(raw.replace(/'/g, '"')); } catch (e) { return null; }
+  try { arr = parseCatJson_(raw); } catch (e) { return null; }
   if (!Array.isArray(arr)) return null;
   var out = [];
   for (var i = 0; i < arr.length; i++) {

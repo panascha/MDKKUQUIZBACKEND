@@ -2033,7 +2033,7 @@ function doPost(e) {
 
             var rawCat = String(baCatCol[rowIdx - 2][0] || '');
             var cats = [];
-            try { cats = rawCat ? JSON.parse(rawCat.replace(/'/g, '"')) : []; }
+            try { cats = rawCat ? parseCatJson_(rawCat) : []; }
             catch (e) { cats = rawCat ? [rawCat] : []; }
 
             if (cats.indexOf(upd.categoryId) !== -1) { skipped++; continue; }

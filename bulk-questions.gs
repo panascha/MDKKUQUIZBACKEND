@@ -128,7 +128,7 @@ function bulkSetQuestionCategoriesCore_(doc, rawIds, rawCatIds, user, userRole, 
 
     var oldRaw = String(qData[rowIdx - 1][6] || '');
     var oldCats = [];
-    try { oldCats = oldRaw ? JSON.parse(oldRaw.replace(/'/g, '"')) : []; }
+    try { oldCats = oldRaw ? parseCatJson_(oldRaw) : []; }
     catch (e) { oldCats = oldRaw ? [oldRaw] : []; }
     if (JSON.stringify(oldCats) === newJson) { skipped++; continue; }
 

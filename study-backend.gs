@@ -198,7 +198,7 @@ function getSubjectsSortedBySize(ss) {
   for (var q = 0; q < qData.length; q++) {
     var catRaw = String(qData[q][6] || "").trim();
     var cats = [];
-    try { cats = (catRaw.indexOf("[") > -1) ? JSON.parse(catRaw.replace(/'/g, '"')) : (catRaw ? [catRaw] : []); }
+    try { cats = (catRaw.indexOf("[") > -1) ? parseCatJson_(catRaw) : (catRaw ? [catRaw] : []); }
     catch (e) { cats = catRaw ? [catRaw] : []; }
     var counted = {};
     for (var k = 0; k < cats.length; k++) {

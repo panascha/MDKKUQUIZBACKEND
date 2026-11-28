@@ -91,7 +91,7 @@ function autoCreateSplitCategories(questionId, categories, skipSort, knownRowInd
     const catCell = qSheet.getRange(targetRow, 7).getValue();
     let currentCats = [];
     try {
-      currentCats = JSON.parse(String(catCell).replace(/'/g, '"'));
+      currentCats = parseCatJson_(String(catCell));
     } catch (e) { currentCats = [catCell]; }
 
     if (!currentCats.includes(newSplitCatId)) {
@@ -209,7 +209,7 @@ function runManualSplitExtraction() {
     var categories = [];
     try {
       categories = (catRaw.indexOf("[") > -1)
-        ? JSON.parse(catRaw.replace(/'/g, '"'))
+        ? parseCatJson_(catRaw)
         : [catRaw];
     } catch (e) { continue; }
 
@@ -499,7 +499,7 @@ function verifyAllSingleCategoryVotes() {
     
     try {
       if (catRaw !== "") {
-        categories = (catRaw.indexOf("[") > -1) ? JSON.parse(catRaw.replace(/'/g, '"')) : [catRaw];
+        categories = (catRaw.indexOf("[") > -1) ? parseCatJson_(catRaw) : [catRaw];
       }
     } catch (e) {
       categories = [catRaw];

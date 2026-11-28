@@ -283,7 +283,7 @@ function updateQuestionCategory(qSheet, qIdMap, qId, categoryToAdd) {
         var currentCats = [];
         try {
             var val = catCell.getValue().toString();
-            currentCats = (val && val !== "") ? JSON.parse(val.replace(/'/g, '"')) : [];
+            currentCats = (val && val !== "") ? parseCatJson_(val) : [];
         } catch (e) {
             currentCats = [catCell.getValue().toString()];
         }
