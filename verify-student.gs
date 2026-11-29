@@ -5,15 +5,18 @@
    Auth: verifyAnySession (any KKU login). Client sends ONLY qid — the question is
    loaded server-side, so no client text reaches a model (no LLM proxy / cache poison / injection).
    Order: hit -> inflight -> per-user limit -> daily budget -> set inflight -> run.
-   VERIFY_SOLVER_A/B + VERIFY_JUDGE come from verify-questions.gs (not redefined here).
+   Model pick (data.models) is resolved server-side against VERIFY_STUDENT_MODEL_WHITELIST ∩ live catalog
+   (resolveVerifyModels_, verify-questions.gs); off-list picks fall back to VERIFY_DEFAULTS.
 */
 
 var VERIFY_STUDENT_RATE_LIMIT = 5;      // cache-MISS runs per hour per email
 var VERIFY_STUDENT_DAILY_BUDGET = 150;  // cache-MISS runs per day, whole app
 var VERIFY_CACHE_TTL = 21600;           // 6h (CacheService max)
 var VERIFY_NEG_TTL = 600;               // inconclusive verdicts
-var VERIFY_INFLIGHT_TTL = 150;
-var VERIFY_PROMPT_VER = 'v1';
+// > worst-case run (2 solver chains ≤3 calls each + judge ≤2, bounded by the ~6-min GAS limit) —
+// shorter and a re-poll after expiry would start a second paid run of the same question.
+var VERIFY_INFLIGHT_TTL = 360;
+var VERIFY_PROMPT_VER = 'v2';
 
 function verifyStudentErr_(message, extra) {
   var o = { result: 'error', message: message };
@@ -70,7 +73,8 @@ function verifyQuestionStudent(data) {
   if (built.err) return built.err;
   var q = built.q;
 
-  var hash = verifyStudentMd5_([VERIFY_PROMPT_VER, VERIFY_SOLVER_A, VERIFY_SOLVER_B, VERIFY_JUDGE,
+  var models = resolveVerifyModels_(data.models, true, getIntelSphereModelCatalog());
+  var hash = verifyStudentMd5_([VERIFY_PROMPT_VER, models.solverA, models.solverB, models.judge,
     String(row[1]), String(row[3]), String(row[4])].join('\u0001'));
   var key = 'vfy_' + hash;
   var flKey = 'vfyfl_' + hash;
@@ -100,7 +104,7 @@ function verifyQuestionStudent(data) {
   cache.put(flKey, '1', VERIFY_INFLIGHT_TTL);
   var res;
   try {
-    res = verifyQuestionBatch([q], user);
+    res = verifyQuestionBatch([q], user, models);
   } finally {
     cache.remove(flKey);
   }
@@ -116,6 +120,9 @@ function verifyQuestionStudent(data) {
     v.solverErrors = v.solverErrors.map(function (e) { return { model: e.model, error: verifyStudentTrim_(e.error) }; });
   }
   if (v.judgeError) v.judgeError = verifyStudentTrim_(v.judgeError);
+  if (v.judgeErrors) {
+    v.judgeErrors = v.judgeErrors.map(function (e) { return { model: e.model, error: verifyStudentTrim_(e.error) }; });
+  }
 
   var tag = verifyStudentVerdictTag_(v, q.correctAnswer);
   var payload = {
@@ -129,7 +136,9 @@ function verifyQuestionStudent(data) {
     verified: v
   };
   try {
-    cache.put(key, JSON.stringify(payload), tag === 'inconclusive' ? VERIFY_NEG_TTL : VERIFY_CACHE_TTL);
+    // fallback verdict is cached under the REQUESTED pair's key — keep it short so it can't stand in for 6h
+    var ttl = (tag === 'inconclusive' || v.fallbackUsed) ? VERIFY_NEG_TTL : VERIFY_CACHE_TTL;
+    cache.put(key, JSON.stringify(payload), ttl);
   } catch (e) { /* cache failure must not fail the request */ }
   return payload;
 }

@@ -2,32 +2,145 @@
    Question Verification — 2-Model Debate + Arbiter (admin-tier, lock-free LLM)
    =========================================
    Flow:
-   1. Parallel solve: DeepSeek-V4-Pro + Claude-Sonnet-4.5 via executeChatbotQuery
-   2. Auto-approve only when both match AND match DB answer
-   3. Else escalate to Gemini judge (callGeminiAI, parametric memory only)
-   Auth: verifyAdmin OR verifySessionToken (triple-auth pattern)
-   Lock: 25s admin lock ONLY around orchestration; LLM calls outside lock.
+   1. Solve with Solver A then Solver B. Each runs a fallback chain: requested model → one IntelSphere
+      fallback → Google AI Studio (AI_Config) model. Every IntelSphere call is strict (no silent provider
+      rotation), so solver.model is always the model that actually answered.
+   2. Solver B never reuses Solver A's served model (no false consensus); fallbacks prefer another provider.
+   3. Auto-approve only when both match AND match DB answer; else escalate to the judge, whose chain
+      excludes both solvers' served models.
+   Auth: verifyAdmin OR verifySessionToken (admin) / verifyAnySession (student, verify-student.gs)
+   Lock: none around LLM calls.
 */
 
-// Solver models อ้างอิง PROVIDER_MODEL_MAP (maintenance.gs) — แพลตฟอร์มเปลี่ยนชื่อรุ่นเมื่อไหร่
-// ไฟล์นี้ตามไปเอง ไม่ต้องแก้สองที่. maintenance.gs โหลดก่อน verify-questions.gs (เรียงตามชื่อไฟล์)
-// และ var hoisting ทำให้ typeof guard ปลอดภัยแม้ลำดับโหลดเปลี่ยน — ตกไปใช้ literal เดิม
-var VERIFY_SOLVER_A = (typeof PROVIDER_MODEL_MAP !== 'undefined' && PROVIDER_MODEL_MAP && PROVIDER_MODEL_MAP["Deepseek"]) || "deepseek-v4-pro";
-var VERIFY_SOLVER_B = (typeof PROVIDER_MODEL_MAP !== 'undefined' && PROVIDER_MODEL_MAP && PROVIDER_MODEL_MAP["Claude"]) || "claude-sonnet-5.5";
-// judge ไม่ derive จาก map โดยตั้งใจ — PROVIDER_MODEL_MAP.Gemini คือ 3.6-flash แต่หมายเหตุ
-// Grounding OFF ผูกกับ 3.5-flash ตัวนี้โดยเฉพาะ
-var VERIFY_JUDGE = "gemini-3.5-flash"; // cheap, high RPD; Grounding OFF (commented at ai-gemini.gs:1212)
+// Candidate model id: plain id = IntelSphere; "aistudio:<id>" = personal Google AI Studio pool (AI_Config/AI_Models).
+var VERIFY_AISTUDIO_PREFIX = 'aistudio:';
+var VERIFY_DEFAULTS = { solverA: 'deepseek-v4.1-flash-maas', solverB: 'gemini-4-argon', judge: 'aistudio:gemini-3.5-flash' };
+var VERIFY_FALLBACKS = {
+  solverA: ['glm-5.2-maas', 'qwen3.8-27b', 'grok-4.7'],
+  solverB: ['grok-4.7', 'gemini-3.8-flash', 'glm-5.2-maas']
+};
+// Q3 (2026-11-29): once the IntelSphere part of a chain is exhausted, cross into AI_Config.
+var VERIFY_CROSS_POOL = ['aistudio:gemini-3.5-flash', 'aistudio:gemini-3.5-flash-lite'];
+var VERIFY_JUDGE_FALLBACKS = ['aistudio:gemini-3.5-flash', 'gemini-3.8-flash', 'aistudio:gemini-3.5-flash-lite'];
+var VERIFY_AISTUDIO_JUDGES = ['aistudio:gemini-3.5-flash', 'aistudio:gemini-3.5-flash-lite'];
+var VERIFY_SOLVER_INTELSPHERE_MAX = 2; // requested + 1 IntelSphere fallback, then 1 AI Studio → ≤3 calls per solver
+var VERIFY_JUDGE_MAX = 2;
+// Q4: students may pick, but only from this list (∩ live catalog). Small gemma models are excluded on purpose.
+var VERIFY_STUDENT_MODEL_WHITELIST = ['deepseek-v4.1-flash-maas', 'gemini-4-argon', 'gemini-3.8-flash', 'grok-4.7', 'glm-5.2-maas', 'qwen3.8-27b'];
+
+function isAIStudioCandidate_(m) { return String(m || '').indexOf(VERIFY_AISTUDIO_PREFIX) === 0; }
+
+function verifyCandidateProvider_(m) {
+  return isAIStudioCandidate_(m) ? 'AIStudio' : (inferProviderFromModel(m) || '?');
+}
+
+function verifyUniq_(arr) {
+  var out = [];
+  for (var i = 0; i < arr.length; i++) if (arr[i] && out.indexOf(arr[i]) < 0) out.push(arr[i]);
+  return out;
+}
+
+// Live IntelSphere model ids of ACTIVE providers only.
+function verifyLiveModels_(catalog) {
+  var out = [];
+  for (var i = 0; i < INTELSPHERE_PROVIDER_PRIORITY.length; i++) {
+    var list = (catalog && catalog[INTELSPHERE_PROVIDER_PRIORITY[i]]) || [];
+    for (var j = 0; j < list.length; j++) out.push(list[j]);
+  }
+  return out;
+}
+
+// What a client may pick. Students: whitelist ∩ live. Judge may additionally be an AI Studio model.
+function verifyModelOptions_(catalog, isStudent) {
+  var live = verifyLiveModels_(catalog);
+  var solvers = isStudent ? VERIFY_STUDENT_MODEL_WHITELIST.filter(function (m) { return live.indexOf(m) >= 0; }) : live;
+  return { solvers: solvers, judges: VERIFY_AISTUDIO_JUDGES.concat(solvers), defaults: VERIFY_DEFAULTS };
+}
+
+// Untrusted client pick → {solverA, solverB, judge}. Anything off-list silently becomes the default;
+// the payload's requested/served fields show the user what actually ran.
+function resolveVerifyModels_(req, isStudent, catalog) {
+  req = req || {};
+  var opts = verifyModelOptions_(catalog, isStudent);
+  function pick(v, allowed, dflt) { v = String(v || ''); return allowed.indexOf(v) >= 0 ? v : dflt; }
+  var a = pick(req.solverA, opts.solvers, VERIFY_DEFAULTS.solverA);
+  var b = pick(req.solverB, opts.solvers, VERIFY_DEFAULTS.solverB);
+  if (b === a) b = (a === VERIFY_DEFAULTS.solverB) ? VERIFY_DEFAULTS.solverA : VERIFY_DEFAULTS.solverB;
+  var j = pick(req.judge, opts.judges, VERIFY_DEFAULTS.judge);
+  return { solverA: a, solverB: b, judge: j };
+}
+
+// Ordered candidates for one solver. otherServed = Solver A's served model (only for B): never reused,
+// and B's fallbacks prefer a provider different from A's.
+function buildSolverChain_(requested, fallbacks, otherServed) {
+  var avoidProvider = otherServed ? verifyCandidateProvider_(otherServed) : null;
+  var fb = fallbacks.filter(function (m) { return m !== requested; });
+  if (avoidProvider) {
+    fb = fb.filter(function (m) { return verifyCandidateProvider_(m) !== avoidProvider; })
+      .concat(fb.filter(function (m) { return verifyCandidateProvider_(m) === avoidProvider; }));
+  }
+  var intel = verifyUniq_([requested].concat(fb)).filter(function (m) { return !isAIStudioCandidate_(m) && m !== otherServed; });
+  var cross = VERIFY_CROSS_POOL.filter(function (m) { return m !== otherServed; });
+  return intel.slice(0, VERIFY_SOLVER_INTELSPHERE_MAX).concat(cross.slice(0, 1));
+}
+
+function buildJudgeChain_(requested, solverServed) {
+  return verifyUniq_([requested].concat(VERIFY_JUDGE_FALLBACKS))
+    .filter(function (m) { return solverServed.indexOf(m) < 0; })
+    .slice(0, VERIFY_JUDGE_MAX);
+}
+
+// One call on exactly one model. Returns raw text; throws on any failure so the chain moves on.
+function callVerifyModel_(prompt, candidate) {
+  if (isAIStudioCandidate_(candidate)) {
+    var model = candidate.slice(VERIFY_AISTUDIO_PREFIX.length);
+    var keyInfo = getAvailableAIKey('Gemini', model);
+    if (!keyInfo || keyInfo.model !== model) throw new Error('no AI Studio quota for ' + model);
+    keyInfo.fallbackModels = []; // pin: callGeminiAI must not answer with a different model
+    return callGeminiAI(prompt, keyInfo, null);
+  }
+  var raw = executeChatbotQuery(prompt, candidate, 1, null, null, { strict: true });
+  if (raw.servedModel !== candidate) throw new Error('served ' + raw.servedModel + ' instead of ' + candidate);
+  return raw.content;
+}
+
+// Try candidates in order; errors[] collects {model, error} per failed candidate.
+function runVerifyChain_(chain, attemptFn, errors) {
+  for (var i = 0; i < chain.length; i++) {
+    if (i > 0 && execBudgetExhausted_()) { errors.push({ model: chain[i], error: 'time budget exhausted' }); break; }
+    try { return attemptFn(chain[i]); }
+    catch (e) { errors.push({ model: chain[i], error: e.message || String(e) }); }
+  }
+  return null;
+}
+
+function verifySolverOut_(s) {
+  return { model: s.model, requested: s.requested, fallbackUsed: s.model !== s.requested, choice: s.choice, rationale: s.rationale };
+}
+
+// base (qid/requested/solverErrors) + flow fields + fallbackUsed (any served model ≠ requested)
+function verifyEntry_(base, fields) {
+  var out = {};
+  for (var k in base) out[k] = base[k];
+  for (var f in fields) if (fields[f] !== undefined) out[f] = fields[f];
+  var fb = (fields.solvers || []).some(function (s) { return s.fallbackUsed; });
+  if (fields.judgeUsed && fields.judgeModel !== base.requested.judge) fb = true;
+  out.fallbackUsed = fb;
+  return out;
+}
 
 /**
  * Orchestrator: verify a batch of questions
  * @param {Array} questions — [{qid, questionText, choices:[...], correctAnswer: N}]
  * @param {Object} adminUser — {email, role} from verifySession/verifyAdmin
+ * @param {Object} models — resolved {solverA, solverB, judge} (resolveVerifyModels_); defaults when omitted
  * @returns {Object} {result, verified: [...], errors: [...]}
  */
-function verifyQuestionBatch(questions, adminUser) {
+function verifyQuestionBatch(questions, adminUser, models) {
   if (!Array.isArray(questions) || questions.length === 0) {
     return { result: 'error', message: 'questions array required' };
   }
+  models = models || VERIFY_DEFAULTS;
   var verified = [];
   var errors = [];
 
@@ -40,20 +153,11 @@ function verifyQuestionBatch(questions, adminUser) {
       continue;
     }
     try {
-      // 1) Solve with both models (LLM calls outside lock)
-      // แยก try ต่อโมเดล — provider เดียวล่ม/timeout ต้องไม่ลากอีกตัวที่ตอบสำเร็จตกไปด้วย
-      var solveA = null, solveB = null;
       var solverErrors = [];
-      try {
-        solveA = solveWithModel_(q, VERIFY_SOLVER_A);
-      } catch (eA) {
-        solverErrors.push({ model: VERIFY_SOLVER_A, error: eA.message || String(eA) });
-      }
-      try {
-        solveB = solveWithModel_(q, VERIFY_SOLVER_B);
-      } catch (eB) {
-        solverErrors.push({ model: VERIFY_SOLVER_B, error: eB.message || String(eB) });
-      }
+      var solveA = runVerifyChain_(buildSolverChain_(models.solverA, VERIFY_FALLBACKS.solverA, null),
+        function (m) { return solveWithModel_(q, m, models.solverA); }, solverErrors);
+      var solveB = runVerifyChain_(buildSolverChain_(models.solverB, VERIFY_FALLBACKS.solverB, solveA ? solveA.model : null),
+        function (m) { return solveWithModel_(q, m, models.solverB); }, solverErrors);
 
       if (!solveA && !solveB) {
         throw new Error('ทั้งสองโมเดลตอบไม่สำเร็จ — ' + solverErrors.map(function (x) {
@@ -61,108 +165,96 @@ function verifyQuestionBatch(questions, adminUser) {
         }).join(' | '));
       }
 
+      var base = {
+        qid: q.qid,
+        requested: { solverA: models.solverA, solverB: models.solverB, judge: models.judge },
+        solverErrors: solverErrors
+      };
+
       // เหลือโมเดลเดียว = ไม่มีสัญญาณ consensus เลย ห้ามส่งเข้า judge
       // (buildJudgePrompt_ ออกแบบมาสำหรับสองความเห็น จะตัดสินมั่นใจเกินจริงจากความเห็นเดียว)
       if (!solveA || !solveB) {
         var only = solveA || solveB;
-        verified.push({
-          qid: q.qid,
+        verified.push(verifyEntry_(base, {
           verifiedAnswer: only.choice,
           confidence: 'single-model',
           models: [only.model],
           judgeUsed: false,
-          solvers: [{ model: only.model, choice: only.choice, rationale: only.rationale }],
-          solverErrors: solverErrors,
+          solvers: [verifySolverOut_(only)],
           rationale: only.rationale || ''
-        });
+        }));
         continue;
       }
 
       var dbAnswer = Number(q.correctAnswer);
+      var solvers = [verifySolverOut_(solveA), verifySolverOut_(solveB)];
+      var servedPair = [solveA.model, solveB.model];
 
       // 2) Auto-approve path: both match AND agree with DB
       if (solveA.choice === solveB.choice && solveA.choice === dbAnswer) {
-        verified.push({
-          qid: q.qid,
+        verified.push(verifyEntry_(base, {
           verifiedAnswer: solveA.choice,
           confidence: 'consensus-verified',
-          models: [VERIFY_SOLVER_A, VERIFY_SOLVER_B],
+          models: servedPair,
           judgeUsed: false,
-          solvers: [
-            { model: VERIFY_SOLVER_A, choice: solveA.choice, rationale: solveA.rationale },
-            { model: VERIFY_SOLVER_B, choice: solveB.choice, rationale: solveB.rationale }
-          ],
+          solvers: solvers,
           rationale: solveA.rationale || ''
-        });
+        }));
         continue;
       }
 
-      // 3) Escalate to judge
-      // judgeDisagreement_ throw เสมอเมื่อล้ม (โควต้าหมด / JSON เพี้ยน) ไม่เคยคืน null
-      // ถ้าปล่อยหลุดขึ้นไป catch ด้านนอก rationale ของ solver ทั้งสองตัวจะหายไปทั้งหมด
-      var judgeRes = null, judgeError = null;
-      try {
-        judgeRes = judgeDisagreement_(q, solveA, solveB);
-      } catch (eJ) {
-        judgeError = eJ.message || String(eJ);
-      }
+      // 3) Escalate to judge — chain excludes both solvers' served models (independent arbiter)
+      var judgeErrors = [];
+      var judgeRes = runVerifyChain_(buildJudgeChain_(models.judge, servedPair),
+        function (m) { return judgeDisagreement_(q, solveA, solveB, m); }, judgeErrors);
+      var judgeError = judgeRes ? null
+        : (judgeErrors.map(function (x) { return x.model + ': ' + x.error; }).join(' | ') || 'no independent judge available');
 
       if (!judgeRes) {
         // A===B ≠ DB + judge ล่ม → เชื่อ solver consensus (ทั้งคู่เห็นตรงกัน) ไม่ fallback ไป DB ที่โมเดลปฏิเสธ
         // frontend: confidence นี้ขึ้น badge เหลือง + เปิดปุ่ม Apply (admin ยังต้องกดยืนยัน)
         if (solveA.choice === solveB.choice && solveA.choice !== dbAnswer) {
-          verified.push({
-            qid: q.qid,
+          verified.push(verifyEntry_(base, {
             verifiedAnswer: solveA.choice,
             confidence: 'solver-consensus-unjudged',
             judgeError: judgeError,
-            models: [VERIFY_SOLVER_A, VERIFY_SOLVER_B],
-            judgeModel: VERIFY_JUDGE,
+            models: servedPair,
+            judgeModel: models.judge,
             judgeUsed: false,
-            solvers: [
-              { model: VERIFY_SOLVER_A, choice: solveA.choice, rationale: solveA.rationale },
-              { model: VERIFY_SOLVER_B, choice: solveB.choice, rationale: solveB.rationale }
-            ],
+            solvers: solvers,
             rationale: solveA.rationale || solveB.rationale || ''
-          });
+          }));
           continue;
         }
         // A≠B + judge ล่ม = ยังไม่ verified. verifiedAnswer คืนเฉลยเดิมใน DB ไว้เป็น
         // placeholder ให้ frontend เรนเดอร์ได้เท่านั้น ห้ามตีความว่าผ่านการตรวจ
         // (frontend ต้องอ่าน confidence นี้แล้วขึ้น badge เตือน + ซ่อนปุ่ม Apply)
-        verified.push({
-          qid: q.qid,
+        verified.push(verifyEntry_(base, {
           verifiedAnswer: dbAnswer,
           confidence: 'judge-failed-fallback',
           judgeError: judgeError,
-          models: [VERIFY_SOLVER_A, VERIFY_SOLVER_B],
-          judgeModel: VERIFY_JUDGE,
+          models: servedPair,
+          judgeModel: models.judge,
           judgeUsed: false,
-          solvers: [
-            { model: VERIFY_SOLVER_A, choice: solveA.choice, rationale: solveA.rationale },
-            { model: VERIFY_SOLVER_B, choice: solveB.choice, rationale: solveB.rationale }
-          ],
+          solvers: solvers,
           rationale: ''   // ไหลเข้า data('mv').explanation — ห้ามใส่ข้อความที่ยังไม่ผ่านการตัดสิน
-        });
+        }));
         continue;
       }
 
-      verified.push({
-        qid: q.qid,
+      verified.push(verifyEntry_(base, {
         verifiedAnswer: judgeRes.verifiedAnswer,
         // confidence = สถานะ flow (frontend อ่านเพื่อเลือก badge); ความมั่นใจของ arbiter อยู่ที่ judgeConfidence
         confidence: 'debate-resolved',
         judgeConfidence: judgeRes.confidence,
-        models: [VERIFY_SOLVER_A, VERIFY_SOLVER_B],
-        judgeModel: VERIFY_JUDGE,
+        models: servedPair,
+        judgeModel: judgeRes.model,
         judgeUsed: true,
-        solvers: [
-          { model: VERIFY_SOLVER_A, choice: solveA.choice, rationale: solveA.rationale },
-          { model: VERIFY_SOLVER_B, choice: solveB.choice, rationale: solveB.rationale }
-        ],
+        judgeErrors: judgeErrors.length ? judgeErrors : undefined,
+        solvers: solvers,
         distractors: judgeRes.distractors || {},
         rationale: judgeRes.correctRationale || ''
-      });
+      }));
     } catch (err) {
       errors.push({ qid: q.qid, error: err.message || String(err) });
     }
@@ -211,21 +303,21 @@ function parseVerifyJson_(raw) {
 }
 
 /**
- * Call one solver model via IntelSphere executeChatbotQuery
- * @returns {Object} {choice: N, rationale: "..."}
+ * Call one solver candidate (strict — answered by exactly this model or throws)
+ * @returns {Object} {model: served, requested, choice: N, rationale: "..."}
  */
-function solveWithModel_(q, model) {
+function solveWithModel_(q, model, requested) {
   var prompt = buildVerifyPrompt_(q);
-  var raw = executeChatbotQuery(prompt, model, 1); // attempt=1
-  var parsed = parseVerifyJson_(raw.content);
+  var content = callVerifyModel_(prompt, model);
+  var parsed = parseVerifyJson_(content);
   if (!parsed) {
-    throw new Error('Solver ' + model + ' returned non-JSON: ' + String(raw.content || '').slice(0, 200));
+    throw new Error('Solver ' + model + ' returned non-JSON: ' + String(content || '').slice(0, 200));
   }
   var idx = normalizeChoiceIndex_(parsed.choice, q.choices.length);
   if (idx === null) {
     throw new Error('Solver ' + model + ' returned invalid choice: ' + parsed.choice);
   }
-  return { model: model, choice: idx, rationale: String(parsed.rationale || '') };
+  return { model: model, requested: requested || model, choice: idx, rationale: String(parsed.rationale || '') };
 }
 
 /**
@@ -258,15 +350,12 @@ function normalizeChoiceIndex_(raw, len) {
 }
 
 /**
- * Judge disagreement via Gemini (callGeminiAI, no Grounding)
- * @returns {Object} {verifiedAnswer: N, correctRationale: "...", distractors: {...}, confidence: "high"|"moderate"}
+ * Judge disagreement on one candidate model (AI Studio pool or strict IntelSphere)
+ * @returns {Object} {model, verifiedAnswer: N, correctRationale: "...", distractors: {...}, confidence: "high"|"moderate"}
  */
-function judgeDisagreement_(q, solveA, solveB) {
+function judgeDisagreement_(q, solveA, solveB, judgeModel) {
   var prompt = buildJudgePrompt_(q, solveA, solveB);
-  // Use Gemini pool (ai-gemini.gs) — cheap flash tier
-  var keyInfo = getAvailableAIKey("Gemini", VERIFY_JUDGE);
-  if (!keyInfo) throw new Error('โควต้า Gemini หมดแล้วสำหรับวันนี้');
-  var raw = callGeminiAI(prompt, keyInfo, null);
+  var raw = callVerifyModel_(prompt, judgeModel);
   var parsed = parseVerifyJson_(raw);
   if (!parsed) {
     throw new Error('Judge returned non-JSON: ' + String(raw || '').slice(0, 200));
@@ -280,6 +369,7 @@ function judgeDisagreement_(q, solveA, solveB) {
     throw new Error('Judge returned invalid verifiedAnswer: ' + parsed.verifiedAnswer);
   }
   return {
+    model: judgeModel,
     verifiedAnswer: ans,
     correctRationale: parsed.correctRationale || parsed.rationale || '',
     distractors: parsed.distractors || {},
@@ -330,8 +420,8 @@ function buildJudgePrompt_(q, solveA, solveB) {
     'Question: ' + q.questionText,
     'Choices: ' + JSON.stringify(q.choices),
     '',
-    'Model A (' + VERIFY_SOLVER_A + ') chose ' + solveA.choice + ': "' + solveA.rationale + '"',
-    'Model B (' + VERIFY_SOLVER_B + ') chose ' + solveB.choice + ': "' + solveB.rationale + '"'
+    'Model A (' + solveA.model + ') chose ' + solveA.choice + ': "' + solveA.rationale + '"',
+    'Model B (' + solveB.model + ') chose ' + solveB.choice + ': "' + solveB.rationale + '"'
   ];
   // Inject reported-discrepancy context so judge weighs student's correction
   var hasReported = (q.suggestedAnswer !== undefined && q.suggestedAnswer !== null && q.suggestedAnswer !== '') ||

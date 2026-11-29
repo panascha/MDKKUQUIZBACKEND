@@ -211,17 +211,20 @@ function doPost(e) {
 
     // อ่าน catalog โมเดล IntelSphere + รายชื่อผู้บริจาค (read-only, ไม่ต้อง auth) — lock-free
     if (action === 'listModels') {
+      var lmCatalog = getIntelSphereModelCatalog();
       return ContentService.createTextOutput(JSON.stringify({
         result: 'success',
-        catalog: getIntelSphereModelCatalog(),
-        donors: getDonorCredits()
+        catalog: lmCatalog,
+        donors: getDonorCredits(),
+        // Multi-AI verify picker: admin = all live models, student = whitelist ∩ live (server re-checks on run)
+        verify: { admin: verifyModelOptions_(lmCatalog, false), student: verifyModelOptions_(lmCatalog, true) }
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
     // agentQuery — owner-only agentic traffic จาก claude-kkuintelsphere-router proxy (lock-free: อ่าน + quota-column write แบบเดียวกับ askAIExpert)
     // แยกจาก askAIExpert เพราะ (1) checkRateLimit 15/hr ต่ำเกินไปมากสำหรับ agentic coding
     // (2) ต้องบังคับ session token (branch IntelSphere ของ askAIExpert เป็น public)
-    // (3) priority เป็น Claude-first เพื่อคุณภาพ ไม่ใช่ Deepseek-first เพื่อ cost แบบ INTELSPHERE_PROVIDER_PRIORITY
+    // (3) priority แยกจาก INTELSPHERE_PROVIDER_PRIORITY (AGENT_QUERY_PROVIDER_PRIORITY, capability-first)
     if (action === 'agentQuery') {
       // Auth: non-expiring owner secret (preferred) OR legacy 30-day session token.
       // The secret's hash is kept in Script Properties — see generateAgentQueryOwnerSecret().
@@ -481,7 +484,7 @@ function doPost(e) {
     // ----------------------------------------------------
     // verifyQuestionBatch — 2-model debate + arbiter consensus verification (admin-tier auth, lock-free LLM execution)
     // Auth: verifyAdmin OR verifySessionToken. NO lock during LLM calls (advisory rule).
-    // Models hardcoded: DeepSeek-V4-Pro + Claude-Sonnet-4.5 via executeChatbotQuery, judge = Gemini-3.5-Flash via callGeminiAI.
+    // Models: optional data.models {solverA, solverB, judge}, validated against the live catalog (resolveVerifyModels_).
     // ----------------------------------------------------
     if (action === 'verifyQuestionBatch') {
       var vqUser = null;
@@ -493,7 +496,8 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
       try {
-        var vqRes = verifyQuestionBatch(data.questions, vqUser);
+        var vqRes = verifyQuestionBatch(data.questions, vqUser,
+          resolveVerifyModels_(data.models, false, getIntelSphereModelCatalog()));
         return ContentService.createTextOutput(JSON.stringify(vqRes)).setMimeType(ContentService.MimeType.JSON);
       } catch (vqErr) {
         return ContentService.createTextOutput(JSON.stringify({

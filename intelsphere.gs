@@ -13,16 +13,20 @@ function inferProviderFromModel(modelId) {
   if (/^qwen3\.8-27b$/i.test(modelId) || /^(med)?gemma\d/i.test(modelId)) return "KKULocal";
   if (/^qwen/i.test(modelId))                              return "Qwen";
   if (/^grok-/i.test(modelId))                             return "xAI";
+  if (/^glm-/i.test(modelId))                              return "ZAI";  // owned_by "Z.ai"
   if (/^sonar-/i.test(modelId))                            return "Perplexity"; // classified for display only — still excluded from rotation
   return null; // unrecognized prefix — log it, don't silently drop
 }
 
 // โมเดลไหน "อ่านรูปได้" — whitelist แบบอนุรักษ์นิยม (ไม่รู้จัก = ถือว่าอ่านไม่ได้)
 // เจตนา: ยอมทิ้งรูปเงียบๆ ไม่ได้ ต้องรู้ให้แน่ว่าโมเดลเห็นรูปจริง มิฉะนั้นแจ้งนิสิตว่าไม่ได้ดูรูป
-// Deepseek (flagship ของ rotation) ยังเป็น text-only จึงไม่อยู่ในลิสต์นี้
+// probe 2026-11-29 (ภาพสีเขียว + สีแดง ตอบถูกทั้งคู่): deepseek-v4.1-flash-maas, gemma4-*, medgemma1.5-4b, qwen3.8-27b
+// glm-5.2-maas ส่งภาพแล้วได้ 503 "Vertex AI is unavailable" สองครั้ง (text ปกติ) → ไม่อยู่ในลิสต์
 function isVisionModel(modelId) {
   var m = String(modelId || "").toLowerCase();
   if (/^gemini-/.test(m)) return true;                 // Gemini ทุกตัวรับภาพ
+  if (m === "deepseek-v4.1-flash-maas" || m === "qwen3.8-27b") return true;
+  if (/^gemma4-/.test(m) || /^medgemma1\.5-/.test(m)) return true;
   if (/^claude-(3|opus|sonnet|haiku|[4-9])/.test(m)) return true;
   if (/^gpt-(4o|4\.|5)/.test(m)) return true;
   if (/^qwen.*(vl|omni)/.test(m)) return true;         // เฉพาะสาย VL เท่านั้น
@@ -100,41 +104,59 @@ function getIntelSphereModelCatalog() {
 // GET /models ใช้ไม่ได้ (endpoint สาธารณะ ตอบ 200 แม้ไม่มี auth — ยืนยัน 2026-07-03) ต้องยิง chat 1 token แทน
 // 401 "reached daily limit" = key จริงแต่โควต้าวันนี้หมด → ถือว่า valid (พรุ่งนี้ใช้ได้)
 //
-// โมเดล probe ปักตายที่ PROVIDER_MODEL_MAP["Deepseek"] (2026-08-26): เดิมหยิบ catalog[p][0]
-// ซึ่งทั้ง live catalogue และ PROVIDER_MODELS_FALLBACK เรียง "Claude" ไว้หัวแถว → probe
-// ยิง claude-sonnet-5 — น่าจะโดน 401 ทั้ง 21 ใบ → sweep เขียน Invalid ทับ key ที่ยังดีอยู่ทั้งแผ่น
-// (ข้อความ 401 ของ claude-sonnet-5 ยังไม่ได้ probe ยืนยัน—อนุมานจากลำดับ catalogue; แต่ fail-safe ด้านล่างครอบ 401 ทุกแบบอยู่แล้ว)
-// (ยืนยันสด: key เดิมยิง deepseek-v4-pro ตอบ HTTP 200)
+// Probe models come from a chain (one flagship per active provider, checked against the live catalog),
+// not one hardcoded ID: a single retired probe model (deepseek-v4-pro, 2026-11) made every key
+// 'unavailable' and the sweep silently no-op'd for the whole sheet.
 //
-// 401 ใดก็ตามที่ไม่ใช่ลายเซ็นเพิกถอนจริง "Invalid API key" → 'unavailable' ไม่ใช่ 'invalid'
+// 401 ใดก็ตามที่ไม่ใช่ลายเซ็นเพิกถอนจริง "Invalid API key" → ลองโมเดลถัดไป; หมด chain → 'unavailable'
 // เพราะผลสองอย่างนี้ไม่สมมาตร: 'unavailable' = ไม่แตะสถานะ (เสียแค่รอบ sweep),
 // ส่วน 'invalid' = เขียนทับ sheet และตัด key ออกจาก pool ทั้ง tier 1 และ tier 2
-function validateIntelSphereKeyLive(apiKey) {
-  var model = PROVIDER_MODEL_MAP["Deepseek"];
+var INTELSPHERE_VALIDATE_MAX_PROBES = 3;
 
-  try {
-    var resp = UrlFetchApp.fetch(INTELSPHERE_ENDPOINT, {
-      method: "post",
-      contentType: "application/json",
-      headers: { "Authorization": "Bearer " + apiKey },
-      payload: JSON.stringify({ model: model, messages: [{ role: "user", content: "hi" }], max_tokens: 1 }),
-      muteHttpExceptions: true
-    });
-    var code = resp.getResponseCode();
-    if (code === 200) return 'valid';
-    if (code === 401) {
-      var errText = "";
-      try { errText = JSON.parse(resp.getContentText()).error || resp.getContentText(); }
-      catch (e2) { errText = resp.getContentText(); }
-      if (errText.indexOf("reached daily limit") >= 0) return 'valid';
-      // ลายเซ็นเดียวที่ยืนยันว่า key ถูกเพิกถอน—gateway ตอบ {"error":"Invalid API key"} ตอนไม่ส่ง auth
-      if (errText.indexOf("Invalid API key") >= 0) return 'invalid';
-      return 'unavailable';
-    }
-    return 'unavailable';
-  } catch (e3) {
-    return 'unavailable';
+function intelSphereProbeModels_(catalog) {
+  var out = [];
+  for (var i = 0; i < INTELSPHERE_PROVIDER_PRIORITY.length; i++) {
+    var p = INTELSPHERE_PROVIDER_PRIORITY[i];
+    var live = (catalog && catalog[p]) || [];
+    var flagship = PROVIDER_MODEL_MAP[p];
+    var pick = (flagship && (live.length === 0 || live.indexOf(flagship) >= 0)) ? flagship : live[0];
+    if (pick && out.indexOf(pick) < 0) out.push(pick);
   }
+  return out;
+}
+
+// pure: (HTTP code, body text) → 'valid' | 'invalid' | 'next'
+function classifyIntelSphereProbe_(code, bodyText) {
+  if (code === 200) return 'valid';
+  if (code !== 401) return 'next';
+  var errText = String(bodyText || "");
+  try { var j = JSON.parse(errText); if (j && j.error) errText = typeof j.error === "string" ? j.error : JSON.stringify(j.error); } catch (e) {}
+  if (errText.indexOf("reached daily limit") >= 0) return 'valid';
+  // ลายเซ็นเดียวที่ยืนยันว่า key ถูกเพิกถอน—gateway ตอบ {"error":"Invalid API key"} ตอนไม่ส่ง auth
+  if (errText.indexOf("Invalid API key") >= 0) return 'invalid';
+  return 'next';
+}
+
+function validateIntelSphereKeyLive(apiKey) {
+  var models;
+  try { models = intelSphereProbeModels_(getIntelSphereModelCatalog()); }
+  catch (eCat) { models = intelSphereProbeModels_(PROVIDER_MODELS_FALLBACK); }
+  models = models.slice(0, INTELSPHERE_VALIDATE_MAX_PROBES);
+
+  for (var i = 0; i < models.length; i++) {
+    try {
+      var resp = UrlFetchApp.fetch(INTELSPHERE_ENDPOINT, {
+        method: "post",
+        contentType: "application/json",
+        headers: { "Authorization": "Bearer " + apiKey },
+        payload: JSON.stringify({ model: models[i], messages: [{ role: "user", content: "hi" }], max_tokens: 1 }),
+        muteHttpExceptions: true
+      });
+      var verdict = classifyIntelSphereProbe_(resp.getResponseCode(), resp.getContentText());
+      if (verdict !== 'next') return verdict;
+    } catch (e3) { /* network error on this model → try next */ }
+  }
+  return 'unavailable';
 }
 
 // ── Daily key sweep: probe key ทุกใบใน IntelSphere_Keys ด้วย validateIntelSphereKeyLive ──
@@ -275,6 +297,8 @@ function syncIntelSphereModels() {
 function runIntelSphereDailyReset() {
   // 1. Sync models ก่อน reset quota — ล้มแล้วไม่ block
   try { syncIntelSphereModels(); } catch (e) { console.warn("[IntelSphereReset] model sync fail: " + e.message); }
+  // provider ใหม่ใน PRIORITY (เช่น ZAI) ได้คอลัมน์ {p}_Remaining อัตโนมัติ — cron รันเดี่ยว ไม่ race แบบ request path
+  try { ensureIntelSphereProviderColumns(); } catch (e) { console.warn("[IntelSphereReset] column provision fail: " + e.message); }
 
   var sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(INTELSPHERE_SHEET_NAME);
   if (!sheet) { console.warn("[intelSphereReset] ไม่พบ sheet " + INTELSPHERE_SHEET_NAME); return { checked: 0, reset: 0 }; }
@@ -407,10 +431,14 @@ function getActiveIntelSphereKey(requestedProvider, reservedKeySet) {
 //   มีรูป → ส่ง content เป็น array แบบ OpenAI multimodal; ไม่มี → ส่ง string เหมือนเดิม (ผู้เรียกเดิมไม่กระทบ)
 //   ยังไม่ได้ยืนยันว่า gateway รองรับ content-array — ถ้า 400 จะ retry ซ้ำแบบ text-only อัตโนมัติ
 //   แล้วคืน imagesSent:false เพื่อให้ frontend บอกนิสิตตรงๆ ว่า AI ไม่ได้เห็นรูป
-function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUrls) {
+// opts.strict (verify solvers): the answer must come from requestedModel itself — another key of the
+//   same provider is fine, but no provider rotation, no flagship swap on "Invalid model", no legacy
+//   Gemini pool. Throws instead, so the caller's own fallback chain decides and servedModel never lies.
+function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUrls, opts) {
   attempt = attempt || 1;
-  var maxAttempts = INTELSPHERE_PROVIDER_PRIORITY.length; // exhaust รอบ rotation เต็มก่อนยอมแพ้
-  if (attempt > maxAttempts) throw new Error("ขออภัย ระบบ AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ในอีกสักครู่");
+  opts = opts || {};
+  var strict = !!opts.strict;
+  if (attempt > INTELSPHERE_MAX_ATTEMPTS) throw new Error("ขออภัย ระบบ AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่ในอีกสักครู่");
   // rotation ข้าม provider ได้หลายรอบ แต่ละรอบยิง UrlFetchApp จริง — ถ้างบ execution ใกล้หมด
   // ต้องหยุดเองก่อน ไม่งั้นโดน GAS ตัดที่ 6 นาที (execution ค้างเป็น Failed/Timed Out นิสิตไม่ได้คำตอบ)
   if (attempt > 1 && execBudgetExhausted_()) {
@@ -422,6 +450,10 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
   if (requestedProvider === "Perplexity") throw new Error("โมเดลนี้ยังไม่พร้อมใช้งานในระบบ กรุณาเลือกโมเดลอื่น");
 
   var keyObj = getActiveIntelSphereKey(requestedProvider);
+
+  if (strict && (!keyObj || keyObj.provider !== requestedProvider)) {
+    throw new Error("strict: no " + requestedProvider + " quota for " + requestedModel);
+  }
 
   if (!keyObj) {
     // Legacy fallback: ใช้ Gemini pool เดิมถ้า IntelSphere หมดทุก key
@@ -483,7 +515,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
     if (!body.choices || !body.choices[0]) {
       if (sendImages) {
         console.warn("[IntelSphere] 200 without choices on multimodal — retrying text-only: " + actualModel);
-        var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null);
+        var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null, opts);
         textOnly.imagesSent = false;
         return textOnly;
       }
@@ -509,15 +541,16 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
       // Quota หมดของ provider นี้ — zero column แล้ว rotate ต่อ (ไม่แตะ Status)
       sheet2.getRange(keyObj.rowIndex, keyObj.remainingCol).setValue(0);
       SpreadsheetApp.flush();
-      return executeChatbotQuery(prompt, requestedModel, attempt + 1, maxTokens, imageUrls);
+      return executeChatbotQuery(prompt, requestedModel, attempt + 1, maxTokens, imageUrls, opts);
     }
 
     if (errText.indexOf("Invalid model") >= 0) {
       // Catalog drift — bust cache แล้ว retry ด้วย flagship ของ provider เดิม (ไม่แตะ donor key)
       CacheService.getScriptCache().remove("intelsphere_catalog");
       console.warn("[IntelSphere] Invalid model at request time: " + actualModel + " — catalog cache cleared");
+      if (strict) throw new Error("strict: invalid model " + actualModel);
       if (actualModel !== PROVIDER_MODEL_MAP[keyObj.provider]) {
-        return executeChatbotQuery(prompt, PROVIDER_MODEL_MAP[keyObj.provider], attempt + 1, maxTokens, imageUrls);
+        return executeChatbotQuery(prompt, PROVIDER_MODEL_MAP[keyObj.provider], attempt + 1, maxTokens, imageUrls, opts);
       }
       throw new Error("เกิดข้อผิดพลาดในการตั้งค่าโมเดล AI กรุณาแจ้งทีม IT");
     }
@@ -527,7 +560,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
       sheet2.getRange(keyObj.rowIndex, headers2.indexOf("Status") + 1).setValue("Invalid");
       SpreadsheetApp.flush();
     }
-    return executeChatbotQuery(prompt, requestedModel, attempt + 1, maxTokens, imageUrls);
+    return executeChatbotQuery(prompt, requestedModel, attempt + 1, maxTokens, imageUrls, opts);
   }
 
   if (code === 400) {
@@ -535,7 +568,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
     // ไม่นับ attempt เพิ่ม เพราะไม่ได้เปลี่ยน key/provider แค่ถอดรูปออก
     if (sendImages) {
       console.warn("[IntelSphere] 400 with multimodal content — retrying text-only for model " + actualModel);
-      var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null);
+      var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null, opts);
       textOnly.imagesSent = false;
       return textOnly;
     }
@@ -579,24 +612,22 @@ function generateAgentQueryOwnerSecret() {
 }
 
 // Priority สำหรับ Agent Query: ดัน Gemini ขึ้นมาเป็นอันดับแรกสุดเพื่อให้ถูกใช้งานก่อนตัวอื่น
-var AGENT_QUERY_PROVIDER_PRIORITY = ["Claude", "Deepseek", "Gemini", "Nova", "xAI", "Qwen", "OpenAI", "MiniMax", "MoonshotAI", "Meta", "Mistral", "KKULocal"];
+// Active providers only (2026-11-29) — dormant ones have no PROVIDER_MODEL_MAP entry, so pickAgentModel would return undefined for them.
+var AGENT_QUERY_PROVIDER_PRIORITY = ["Deepseek", "Gemini", "xAI", "ZAI", "KKULocal"];
 var AGENT_QUERY_MAX_OUTPUT_TOKENS = 8192; // Claude Code ส่ง max_tokens สูง (เช่น 32000) — clamp กัน 400 จาก provider ที่ cap ต่ำกว่า
 // Context window โดยประมาณ (tokens) ของ flagship ต่อ provider — ตัวเลข conservative, ปรับเมื่อ KKU เปลี่ยนรุ่น
-var AGENT_PROVIDER_CONTEXT = { "Claude": 200000, "Deepseek": 128000, "Gemini": 1000000, "Nova": 200000, "xAI": 256000, "Qwen": 131072, "OpenAI": 128000, "MiniMax": 128000, "MoonshotAI": 128000, "Meta": 128000, "Mistral": 128000, "KKULocal": 131072 };
+var AGENT_PROVIDER_CONTEXT = { "Claude": 200000, "Deepseek": 128000, "Gemini": 1000000, "Nova": 200000, "xAI": 256000, "ZAI": 128000, "Qwen": 131072, "OpenAI": 128000, "MiniMax": 128000, "MoonshotAI": 128000, "Meta": 128000, "Mistral": 128000, "KKULocal": 131072 };
 // Overflow tier: เอา Gemini ออกจากกลุ่ม Overflow เพื่อไม่ให้ระบบมองว่าเป็นแค่ตัวสำรองท้ายแถว
-var AGENT_QUERY_OVERFLOW_PROVIDERS = { "xAI": true, "Nova": true, "MiniMax": true };
+var AGENT_QUERY_OVERFLOW_PROVIDERS = { "xAI": true, "ZAI": true, "Nova": true, "MiniMax": true };
 // เจ้าที่ hand-write pseudo tool call เป็น plain text (เช่น "[terminal(command=...)]") แทนที่จะ emit
 // structured tool_calls JSON — router (formatOpenAIToAnthropic) อ่านไม่ออก tool เลยเงียบไม่ยิง.
 // ตัดออกจาก chain เฉพาะตอน request มี tools schema. Meta/llama-4-maverick เป็นเจ้าที่รู้ว่าทำแบบนี้.
 // Mirror SUPPORTS_NATIVE_TOOLS ใน router localPool.ts — ไม่มีใน map = default รองรับ (true).
 var AGENT_QUERY_TOOL_INCAPABLE_PROVIDERS = { "Meta": true };
 // โมเดลเฉพาะ agentQuery ต่อ overflow provider — override PROVIDER_MODEL_MAP โดยไม่แตะ path ของ chatbot นิสิต
-// Mistral: เคย override เป็น devstral-medium (agentic-coding) แต่ IntelSphere map ไป mistralai/devstral-medium
-// บน OpenRouter ซึ่งถูกปลด ("No endpoints found") → ตอนนี้ปล่อยให้ตกไป PROVIDER_MODEL_MAP.Mistral = mistral-medium-3
-// (slug เดียวกับ chatbot นิสิต, verified live). ใส่ override กลับได้เมื่อยืนยัน devstral slug ที่ IntelSphere รับจริง
 // Gemini: 3.5-flash → 3.6-flash 2026-07-26 (live catalog ยืนยันว่ารับทั้งคู่) — tier นี้ถือโควต้าเหลือมากสุด
 // (~4.87M) แต่ serve 0 req; override ตัวนี้คือค่าที่ pickAgentModel ใช้จริง ไม่ใช่ PROVIDER_MODEL_MAP.Gemini
-var AGENT_QUERY_MODEL_OVERRIDE = { "Gemini": "gemini-4-argon", "xAI": "grok-4.5" };
+var AGENT_QUERY_MODEL_OVERRIDE = { "Gemini": "gemini-4-argon", "xAI": "grok-4.7" };
 // จอง key ไว้สำหรับผู้ใช้สาธารณะ — agentQuery (owner proxy) จะไม่ใช้ key ที่มีโควต้าคงเหลือรวมมากที่สุด N อันดับแรก
 // (key = 1 API_Key ใช้ได้ทุก provider → reserve ทั้ง key ไม่ใช่แยก provider)
 var AGENT_QUERY_KEY_RESERVE_COUNT = 1;

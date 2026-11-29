@@ -911,7 +911,7 @@ var KB_PAGES_WRITE_BATCH = 150;      // แถวต่อ setValues — ตร�
 // ── Feature 2: Glossary (root-word + Thai↔English, §2.1–§2.6) ──
 // tap/select miss-path = askGlossaryTerm (public, standalone block, LLM lock-free); เสิร์ฟผ่าน getGlossary
 var GLOSSARY_SHEET_NAME = "Glossary";
-var GLOSSARY_MODEL = "gemini-3.5-flash-lite";  // flash-lite tier (ปริมาณสูง/ต้นทุนต่ำ); executeChatbotQuery rotate ต่อถ้า Gemini หมดโควต้า
+var GLOSSARY_MODEL = "gemini-3.8-flash";  // cheapest live IntelSphere Gemini (3.5-flash-lite retired 2026-11) (ปริมาณสูง/ต้นทุนต่ำ); executeChatbotQuery rotate ต่อถ้า Gemini หมดโควต้า
 var GLOSSARY_ASK_RATE_LIMIT = 20;         // ต่อ token/'anon' ต่อชั่วโมง (public token-spending + write; กัน spam)
 var GLOSSARY_BATCH_BUDGET_MS = 300000;    // งบเวลา nightly ~5 นาที (ต่ำกว่าลิมิต 6 นาทีของ GAS)
 var GLOSSARY_CHECKPOINT_KEY = "GLOSSARY_BATCH_CHECKPOINT";
@@ -922,7 +922,7 @@ var GLOSSARY_BATCH_CHARS = 6000;          // ขนาดก้อนข้อ�
 // mnemonic vote = voteHighYieldMnemonic (standalone block, 15s tryLock = localized tier); เสิร์ฟผ่าน getHighYield (doGet, chunked cache)
 // batch = generateHighYieldForSubject / runHighYieldBatch (checkpointed) + runHighYieldBatchManual (admin tier). trigger เว้นไว้ไม่ติดตั้ง
 var HIGHYIELD_SHEET_NAME = "HighYield_Cache";
-var HIGHYIELD_MODEL = "gemini-3.5-flash-lite";  // flash-lite tier — เหมือน glossary; executeChatbotQuery rotate ต่อถ้าโควต้าหมด
+var HIGHYIELD_MODEL = "gemini-3.8-flash";  // เหมือน glossary; executeChatbotQuery rotate ต่อถ้าโควต้าหมด
 var HIGHYIELD_MAX_TOKENS = 8192;           // output ก้อนใหญ่ (summary+mnemonics+keywords) — 8192 รองรับ Thai Unicode overhead + JSON เต็ม
 var HIGHYIELD_GEN_RATE_LIMIT = 6;          // ต่อ token/'anon' ต่อชั่วโมง (call ใหญ่/แพงกว่า glossary มาก → เข้มกว่า 20)
 var HIGHYIELD_VOTE_RATE_LIMIT = 40;        // 👍/🚩 mnemonic เบามาก — กัน spam อย่างเดียว
@@ -952,44 +952,40 @@ var DISCUSSION_CACHE_TTL_SEC = 300;    // 5 นาที ต่อ qid (payload 
 var INTELSPHERE_ENDPOINT = "https://gen.ai.kku.ac.th/api/v1/chat/completions";
 var INTELSPHERE_QUOTA_FLOOR = 0.05; // skip a provider whose remaining < 5% of its daily limit
 
+// Dormant providers (Claude, OpenAI, Qwen, Meta, Nova, Mistral, MiniMax, MoonshotAI) keep their limit
+// + sheet column so they can be re-activated by adding them back to PRIORITY/MODEL_MAP — no data migration.
 var INTELSPHERE_LIMITS = {
-  "Deepseek": 1000000, "Gemini": 350000, "Nova": 200000, "xAI": 100000,
-  "Qwen": 100000, "OpenAI": 200000, "Claude": 200000, "MiniMax": 100000,
-  "MoonshotAI": 100000, "Meta": 100000, "Mistral": 100000,
-  "KKULocal": 1000000 // KKU Local LLM — one shared 1M tokens/day bucket per key across all its models
-  // Perplexity intentionally excluded — no published model ID
+  "Deepseek": 1000000, "Gemini": 350000, "xAI": 100000,
+  "ZAI": 100000,       // Z.ai (glm-*) — owner-confirmed daily limit 2026-11-29
+  "KKULocal": 1000000, // KKU Local LLM — one shared 1M tokens/day bucket per key across all its models
+  "Nova": 200000, "Qwen": 100000, "OpenAI": 200000, "Claude": 200000, "MiniMax": 100000,
+  "MoonshotAI": 100000, "Meta": 100000, "Mistral": 100000
 };
 
-var INTELSPHERE_PROVIDER_PRIORITY = [
-  "Deepseek", "Gemini", "Nova", "xAI", "Qwen", "OpenAI", "Claude", "MiniMax", "MoonshotAI", "Meta", "Mistral", "KKULocal"
-];
+// Active providers only (live GET /models 2026-11-29 = 12 models across these 5).
+var INTELSPHERE_PROVIDER_PRIORITY = ["Deepseek", "Gemini", "xAI", "ZAI", "KKULocal"];
 
-// One flagship model per provider — used ONLY when rotation moves to a provider
-// other than the one the student explicitly requested.
+// Key-rotation retries are independent of how many providers are active.
+var INTELSPHERE_MAX_ATTEMPTS = 12;
+
+// One flagship model per ACTIVE provider — used when rotation moves to a provider other than
+// the one requested, and as the "Invalid model" retry target.
 var PROVIDER_MODEL_MAP = {
-  "Deepseek": "deepseek-v4-pro",  "Gemini": "gemini-3.8-flash",
-  "Nova":     "nova-pro-v1",       "xAI":    "grok-4.5",           "Qwen": "qwen3.7-max",
-  "OpenAI":   "gpt-5.6-luna",      "Claude": "claude-sonnet-5.5",
-  "MiniMax":  "minimax-m3",        "MoonshotAI": "kimi-k3",
-  "Meta":     "llama-4-scout",     "Mistral": "mistral-medium-3",
+  "Deepseek": "deepseek-v4.1-flash-maas",
+  "Gemini":   "gemini-3.8-flash",
+  "xAI":      "grok-4.7",
+  "ZAI":      "glm-5.2-maas",
   "KKULocal": "qwen3.8-27b"
 };
 
 // Hardcoded fallback catalog — used ONLY when the live GET /models fetch AND the PropertiesService snapshot both fail.
-// Synced 2026-10-08 against the IntelSphere platform's live 22-model list.
+// Synced 2026-11-29 against the live 12-model list.
 var PROVIDER_MODELS_FALLBACK = {
-  "Claude":     ["claude-sonnet-5.5", "claude-sonnet-5"],
-  "Deepseek":   ["deepseek-v4-pro", "deepseek-v4-flash"],
-  "Gemini":     ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"],
-  "KKULocal":   ["gemma4-e4b", "gemma4-12b", "gemma4-26b", "qwen3.8-27b", "medgemma1.5-4b"],
-  "Meta":       ["llama-4-scout", "llama-4-maverick"],
-  "MiniMax":    ["minimax-m3"],
-  "Mistral":    ["mistral-large-2512", "mistral-medium-3", "mistral-small-2603"],
-  "MoonshotAI": ["kimi-k3"],
-  "Nova":       ["nova-pro-v1", "nova-2-lite-v1"],
-  "OpenAI":     ["gpt-5.6-luna", "gpt-5.6-terra"],
-  "Qwen":       ["qwen3.7-max", "qwen3.7-plus", "qwen3.6-flash"],
-  "xAI":        ["grok-4.5"]
+  "Deepseek": ["deepseek-v4.1-flash-maas"],
+  "Gemini":   ["gemini-4-argon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-3.8-flash"],
+  "KKULocal": ["gemma4-e4b", "gemma4-12b", "gemma4-26b", "qwen3.8-27b", "medgemma1.5-4b"],
+  "xAI":      ["grok-4.7"],
+  "ZAI":      ["glm-5.2-maas"]
 };
 
 // ── PropertiesService audit (read-only) ──
