@@ -232,3 +232,87 @@ function submitConvertedExamCore_(doc, p) {
   }
   return { result: 'success', mode: 'staged', pendingId: pendingId, queued: qs.length, requireImgCount: san.requireImgCount };
 }
+
+// ── T6b (task #211): list / approve / reject — Admin + DEVELOPER (owner decision 2026-11-30, แทน DEVELOPER-only ใน spec) ──
+
+// อ่าน payload ที่ staged ใน Drive แล้ว sanitize ซ้ำ → questions[] | null (ไม่มีไฟล์/ถูก trash/JSON พัง/ไม่ผ่าน sanitize)
+function examLoadPayload_(row) {
+  if (!row.payloadFileId) return null;
+  try {
+    var f = DriveApp.getFileById(row.payloadFileId);
+    if (f.isTrashed()) return null;
+    var san = examSanitizeQuestions_(JSON.parse(f.getBlob().getDataAsString()), row.categoryId);
+    return san.ok ? san.questions : null;
+  } catch (e) { return null; }
+}
+
+function examTrashPayload_(row) {
+  try { if (row.payloadFileId) DriveApp.getFileById(row.payloadFileId).setTrashed(true); } catch (e) { /* best-effort */ }
+}
+
+// หา Pending row + claim ที่ผูกกัน; คืน {ok:false,message} | {ok:true, pending, csh, claim|null}
+function examFindPending_(doc, pendingId, mustBePending) {
+  if (typeof pendingId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(pendingId)) return { ok: false, message: 'bad_request' };
+  var rows = examPendingReadRows_(examPendingGetSheet_(doc, false)), pending = null;
+  for (var i = 0; i < rows.length; i++) if (rows[i].pendingId === pendingId) { pending = rows[i]; break; }
+  if (!pending) return { ok: false, message: 'not_found' };
+  if (mustBePending && pending.status !== 'PENDING') return { ok: false, message: 'not_pending' };
+  var csh = examClaimGetSheet_(doc, false), claim = null, crows = examClaimReadRows_(csh);
+  for (var c = 0; c < crows.length; c++) if (crows[c].claimId === pending.claimId) { claim = crows[c]; break; }
+  return { ok: true, pending: pending, csh: csh, claim: claim };
+}
+
+// p = {status?, pendingId?, includeQuestions?}; lock-free; response มี email ของผู้ส่ง (submittedBy) → caller ต้องตรวจ role ก่อน
+function listPendingExamsData_(ss, p) {
+  var status = p.status == null ? 'PENDING' : p.status;
+  if (['PENDING', 'APPROVED', 'REJECTED', 'all'].indexOf(status) < 0) return { result: 'error', message: 'bad_request' };
+  var pid = typeof p.pendingId === 'string' && p.pendingId ? p.pendingId : '';
+  var claims = {}, crows = examClaimReadRows_(examClaimGetSheet_(ss, false));
+  for (var c = 0; c < crows.length; c++) claims[crows[c].claimId] = crows[c];
+  var rows = examPendingReadRows_(examPendingGetSheet_(ss, false)).filter(function (r) {
+    return (status === 'all' || r.status === status) && (!pid || r.pendingId === pid);
+  });
+  rows.sort(function (a, b) { return a.submittedAt < b.submittedAt ? 1 : a.submittedAt > b.submittedAt ? -1 : b.row - a.row; });
+  var items = rows.slice(0, 200).map(function (r) {
+    var cl = claims[r.claimId];
+    return { pendingId: r.pendingId, claimId: r.claimId, categoryId: r.categoryId, subjectId: cl ? cl.subjectId : '', driveFileId: cl ? cl.driveFileId : '',
+      submittedBy: cl ? cl.email : r.email, submittedAt: r.submittedAt, questionCount: r.questionCount, requireImgCount: r.requireImgCount,
+      status: r.status, reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt, note: r.note };
+  });
+  if (p.includeQuestions === true && pid && items.length === 1) {
+    var qs = examLoadPayload_(rows[0]);
+    if (!qs) return { result: 'error', message: 'payload_missing' };
+    items[0].questions = qs;
+  }
+  return { result: 'success', items: items, total: rows.length };
+}
+
+// p = {email, displayName, role, pendingId, metadata, nowMs}; caller ถือ admin lock + ตรวจ role แล้ว; publish พลาด → แถวยัง PENDING
+function approvePendingExamCore_(doc, p) {
+  var f = examFindPending_(doc, p.pendingId, true);
+  if (!f.ok) return { result: 'error', message: f.message };
+  var pending = f.pending, claim = f.claim || { categoryId: pending.categoryId, driveFileId: '' };
+  var qs = examLoadPayload_(pending);
+  if (!qs) return { result: 'error', message: 'payload_missing' };
+  var nowIso = new Date(p.nowMs).toISOString();
+  var pub = publishExamQuestions_(doc, claim, qs, { user: p.displayName || 'Unknown', userRole: p.role || 'Admin', metadata: p.metadata || '', nowMs: p.nowMs });
+  if (!pub.ok) return { result: 'error', message: pub.message };
+  examPendingGetSheet_(doc, false).getRange(pending.row, 7, 1, 3).setValues([['APPROVED', p.email, nowIso]]);
+  if (f.claim) examClaimSetStatus_(f.csh, claim.row, 'PUBLISHED', nowIso, pending.pendingId, Math.max(claim.batchesUsed, examClaimCounter_(claim.claimId)));
+  examTrashPayload_(pending);
+  return { result: 'success', mode: 'published', pendingId: pending.pendingId, added: pub.added, questionIds: pub.questionIds, categoryCreated: pub.categoryCreated };
+}
+
+// p = {email, pendingId, note?, nowMs}; ไม่แตะ Category/Questions
+function rejectPendingExamCore_(doc, p) {
+  if (p.note != null && typeof p.note !== 'string') return { result: 'error', message: 'bad_request' };
+  var f = examFindPending_(doc, p.pendingId, true);
+  if (!f.ok) return { result: 'error', message: f.message };
+  var pending = f.pending, nowIso = new Date(p.nowMs).toISOString();
+  var psh = examPendingGetSheet_(doc, false);
+  psh.getRange(pending.row, 7, 1, 3).setValues([['REJECTED', p.email, nowIso]]);
+  psh.getRange(pending.row, 11).setValue(examSafeCell_(String(p.note || '').slice(0, 500)));
+  if (f.claim) examClaimSetStatus_(f.csh, f.claim.row, 'REJECTED', nowIso, pending.pendingId, Math.max(f.claim.batchesUsed, examClaimCounter_(f.claim.claimId)));
+  examTrashPayload_(pending);
+  return { result: 'success', pendingId: pending.pendingId };
+}

@@ -48,9 +48,10 @@ const mkEnv = (opts) => {
   const mkFolder = (id, name) => (folders[id] = { id, name, children: {}, getId: () => id, isTrashed: () => false,
     getFoldersByName: nm => { const f = folders[id].children[nm]; return { hasNext: () => !!f, next: () => f }; },
     createFolder: nm => (folders[id].children[nm] = mkFolder(id + '/' + nm, nm)),
-    createFile: (name, content, mime) => { const f = { id: 'file-' + (files.length + 1), name, content, mime, trashed: false, getId() { return this.id; }, setTrashed(v) { this.trashed = v; } }; files.push(f); folders[id].files = (folders[id].files || []).concat(f); return f; } });
+    createFile: (name, content, mime) => { const f = { id: 'file-' + (files.length + 1), name, content, mime, trashed: false, getId() { return this.id; }, setTrashed(v) { this.trashed = v; }, isTrashed() { return this.trashed; }, getBlob() { const c = this.content; return { getDataAsString: () => c }; } }; files.push(f); folders[id].files = (folders[id].files || []).concat(f); return f; } });
   mkFolder('ROOT-FOLDER', 'root');
-  ctx.DriveApp = { getFolderById: id => { if (!folders[id]) throw new Error('no folder ' + id); return folders[id]; } };
+  ctx.DriveApp = { getFolderById: id => { if (!folders[id]) throw new Error('no folder ' + id); return folders[id]; },
+    getFileById: id => { const f = files.find(x => x.id === id); if (!f) throw new Error('no file ' + id); return f; } };
   const qRows = [['hdr']].concat((opts.qCats || []).map(c => ['x_1', 'p', '', 'a///b', 'A', '', '["' + c + '"]']), (opts.qIds || []).map(id => [id, 'p', '', 'a///b', 'A', '', '']));
   const sheets = { Questions: mkSheet(qRows), Category: mkSheet([H].concat(opts.cats || [cat('CVS_53MCQ1', 'CVS', '', 'ACC_MCQ1'), cat('CVS_53MCQ2', 'CVS', '', 'ACC_MCQ2'), cat('CVS_54MCQ2', 'CVS', DRIVE2, 'ACC_MCQ2')])),
     Structure: mkSheet(S.map(r => r.slice())), Exam_Claims: mkSheet([ctx.EXAM_CLAIMS_HEADER_.slice()].concat(opts.claims || [])) };
@@ -300,7 +301,7 @@ t('router: submitConvertedExam block before var adminActions, inside admin lock,
   const iLock = router.indexOf('adminLock.tryLock(25000)'), iBlock = router.indexOf("if (action === 'submitConvertedExam') {"), iAdm = router.indexOf('var adminActions = [');
   assert.ok(iLock > -1 && iLock < iBlock && iBlock < iAdm);
   assert.strictEqual(router.split("if (action === 'submitConvertedExam')").length, 2);
-  const block = router.slice(iBlock, iAdm);
+  const block = router.slice(iBlock, router.indexOf("if (action === 'approvePendingExam' ||"));
   assert.ok(block.includes("checkActionRateLimit('rl_exsubmit_', data.sessionToken || 'anon', 20)") && block.includes("'rate_limited'"));
   assert.ok(block.includes('verifyAnySession(data.sessionToken)') && block.includes("'session_expired'"));
   assert.ok(block.includes('submitConvertedExamCore_(doc,') && !/data\.(email|userEmail)|userObj|LockService/.test(block));
@@ -311,11 +312,144 @@ t('router: submitConvertedExam block before var adminActions, inside admin lock,
   const vars = block.match(/var (\w+)/g).map(x => x.slice(4));
   vars.forEach(v => { assert.ok(/^exs/.test(v), v); assert.strictEqual(router.split(new RegExp('var ' + v + '\\b')).length, 2, v); });
 });
-t('router: diff vs HEAD is only the added block (adminImport/claimMissingExam/convertPdfBatch untouched)', () => {
-  let head = null; try { head = require('child_process').execSync('git show HEAD:router-doPost.gs', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).replace(/\r/g, ''); } catch (e) { /* not a git checkout */ }
-  if (head === null) return;
-  const a = router.indexOf('      // submitConvertedExam —'), b = router.indexOf('      var adminActions = [');
-  assert.strictEqual(router.slice(0, a) + router.slice(b), head);
+t('router: diff vs T4 base (96ee124) is only the added T6a/T6b blocks (adminImport/claimMissingExam/convertPdfBatch untouched)', () => {
+  let base = null; try { base = require('child_process').execSync('git show 96ee124:router-doPost.gs', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r/g, ''); } catch (e) { /* base commit not in this checkout */ }
+  if (base === null) return;
+  const a = router.indexOf('    // listPendingExams —'), a2 = router.indexOf("    if (action === 'askAIExpert') {");
+  const b = router.indexOf('      // submitConvertedExam —'), b2 = router.indexOf('      var adminActions = [');
+  assert.ok(a > -1 && a < a2 && a2 < b && b < b2);
+  assert.strictEqual(router.slice(0, a) + router.slice(a2, b) + router.slice(b2), base);
+});
+
+// ── T6b: list / approve / reject (Admin + DEVELOPER; Student forbidden) ──
+const CID2 = 'CVS_54MCQ2';
+const roleOk = r => J(ctx.examAutoPublishRole_(r));
+t('reviewer role gate: Admin + DEVELOPER only', () => {
+  assert.deepStrictEqual(['Admin', 'DEVELOPER', 'Student', undefined, 'admin', ''].map(roleOk), [true, true, false, false, false, false]);
+});
+// 2 staged submissions: CID (a@) newest-last, CID2 (b@)
+const staged = () => {
+  mkEnv({ claims: [claimRow('claim-00000001', CID, 'a@kku.ac.th', 'CLAIMED', DRIVE), claimRow('claim-00000002', CID2, 'b@kku.ac.th', 'CLAIMED')] });
+  const a = submit({ questions: [Q({ img: 'require_img', problem: '=x' }), Q()] });
+  const b = submit({ email: 'b@kku.ac.th', claimId: 'claim-00000002', nowMs: T0 + 5 * MIN, questions: [Q()] });
+  return { a: a.pendingId, b: b.pendingId };
+};
+const list = o => J(ctx.listPendingExamsData_(env.ss, o || {}));
+const act = (fn, o) => J(ctx[fn](env.ss, Object.assign({ email: 'rev@kku.ac.th', role: 'Admin', displayName: 'Rev', metadata: 'md', nowMs: T0 + 60 * MIN }, o)));
+const REV_ISO = new Date(T0 + 60 * MIN).toISOString();
+t('list: default PENDING, newest first, claim join, no questions unless pendingId+includeQuestions', () => {
+  const s = staged(), r = list();
+  assert.strictEqual(r.result, 'success'); assert.strictEqual(r.total, 2);
+  assert.deepStrictEqual(r.items.map(x => x.pendingId), [s.b, s.a]);
+  assert.deepStrictEqual(r.items[1], { pendingId: s.a, claimId: 'claim-00000001', categoryId: CID, subjectId: 'CVS', driveFileId: DRIVE, submittedBy: 'a@kku.ac.th', submittedAt: ISO0, questionCount: 2, requireImgCount: 1, status: 'PENDING', reviewedBy: '', reviewedAt: '', note: '' });
+  assert.ok(r.items.every(x => !('questions' in x)));
+  assert.ok(list({ includeQuestions: true }).items.every(x => !('questions' in x))); // no pendingId -> ignored
+  const one = list({ pendingId: s.a, includeQuestions: true });
+  assert.strictEqual(one.items.length, 1); assert.strictEqual(one.items[0].questions.length, 2);
+  assert.strictEqual(one.items[0].questions[0].problem, ' =x'); assert.deepStrictEqual(one.items[0].questions[0].category, [CID]);
+  assert.ok(!('questions' in list({ pendingId: s.a }).items[0]));
+  assert.deepStrictEqual(list({ status: 'APPROVED' }), { result: 'success', items: [], total: 0 });
+  assert.strictEqual(list({ status: 'bogus' }).message, 'bad_request');
+});
+t('list: payload gone / tampered -> payload_missing; no sheets -> empty', () => {
+  const s = staged();
+  env.files[0].trashed = true;
+  assert.deepStrictEqual(list({ pendingId: s.a, includeQuestions: true }), { result: 'error', message: 'payload_missing' });
+  env.files[0].trashed = false; env.files[0].content = '[{"problem":"","choices":"x"}]';
+  assert.strictEqual(list({ pendingId: s.a, includeQuestions: true }).message, 'payload_missing');
+  env.files[0].content = 'not json';
+  assert.strictEqual(list({ pendingId: s.a, includeQuestions: true }).message, 'payload_missing');
+  env.files[0].content = JSON.stringify([{ problem: '=evil', img: 'http://x', choices: 'a///b', answer: 'A', explain: '', category: ['ZZ', 'EXTRA'] }]); // re-sanitized on read
+  const q = list({ pendingId: s.a, includeQuestions: true }).items[0].questions[0];
+  assert.strictEqual(q.problem, ' =evil'); assert.strictEqual(q.img, ''); assert.deepStrictEqual(q.category, [CID, 'EXTRA']);
+  mkEnv(); assert.deepStrictEqual(list(), { result: 'success', items: [], total: 0 });
+});
+t('list: status filter all/APPROVED/REJECTED; cap 200', () => {
+  mkEnv();
+  const sh = ctx.examPendingGetSheet_(env.ss, true);
+  for (let i = 0; i < 205; i++) sh.appendRow(['p-' + String(i).padStart(8, '0'), 'c', 'X', 'e@x', new Date(T0 + i * MIN).toISOString(), 1, i % 5 === 0 ? 'APPROVED' : 'PENDING', '', '', '', '', 0]);
+  const r = list(); assert.strictEqual(r.total, 164); assert.strictEqual(r.items.length, 164);
+  const all = list({ status: 'all' }); assert.strictEqual(all.total, 205); assert.strictEqual(all.items.length, 200);
+  assert.strictEqual(all.items[0].pendingId, 'p-00000204'); assert.strictEqual(list({ status: 'APPROVED' }).total, 41);
+  assert.strictEqual(list({ status: 'REJECTED' }).total, 0);
+});
+t('approve: publish + Pending APPROVED/reviewer + claim PUBLISHED + file trashed; twice -> not_pending', () => {
+  const s = staged();
+  const r = act('approvePendingExamCore_', { pendingId: s.a });
+  assert.deepStrictEqual(r, { result: 'success', mode: 'published', pendingId: s.a, added: 2, questionIds: [CID + '_1', CID + '_2'], categoryCreated: true });
+  const q = env.sheets.Questions.rows;
+  assert.strictEqual(q.length, 3); assert.deepStrictEqual(Array.from(q[1]), [CID + '_1', ' =x', 'require_img', 'a///b', 'A', 'E', '["' + CID + '"]']);
+  assert.strictEqual(env.sheets.Category.rows.filter(x => x[0] === CID).length, 1);
+  assert.strictEqual(env.sheets.Category.rows.find(x => x[0] === CID)[4], DRIVE);
+  const p = env.sheets.Pending_Exams.rows.find(x => x[0] === s.a);
+  assert.deepStrictEqual(Array.from(p).slice(6, 9), ['APPROVED', 'rev@kku.ac.th', REV_ISO]);
+  assert.strictEqual(env.sheets.Exam_Claims.rows[1][6], 'PUBLISHED'); assert.strictEqual(env.sheets.Exam_Claims.rows[1][11], s.a);
+  assert.strictEqual(env.files[0].trashed, true); assert.strictEqual(env.files[1].trashed, false);
+  assert.ok(calls.logs.every(a => a[0] === 'Rev' && a[1] === 'Admin'));
+  assert.ok(!JSON.stringify(r).includes('kku.ac.th'));
+  const before = snap(['Questions', 'Category', 'Pending_Exams', 'Exam_Claims']);
+  assert.deepStrictEqual(act('approvePendingExamCore_', { pendingId: s.a }), { result: 'error', message: 'not_pending' });
+  assert.strictEqual(snap(['Questions', 'Category', 'Pending_Exams', 'Exam_Claims']), before);
+  assert.strictEqual(list({ status: 'APPROVED' }).items[0].reviewedBy, 'rev@kku.ac.th');
+});
+t('approve: bad id / unknown id / payload gone -> errors, row stays PENDING', () => {
+  const s = staged();
+  [undefined, 5, '', 'x', 'bad id!!!!'].forEach(id => assert.strictEqual(act('approvePendingExamCore_', { pendingId: id }).message, 'bad_request', String(id)));
+  assert.strictEqual(act('approvePendingExamCore_', { pendingId: 'nope-00000000' }).message, 'not_found');
+  env.files[0].trashed = true;
+  assert.strictEqual(act('approvePendingExamCore_', { pendingId: s.a }).message, 'payload_missing');
+  assert.strictEqual(env.sheets.Pending_Exams.rows.find(x => x[0] === s.a)[6], 'PENDING'); assert.strictEqual(env.sheets.Questions.rows.length, 1);
+});
+t('approve: category got questions meanwhile -> already_has_questions, row stays PENDING, file kept; unknown_category likewise', () => {
+  const s = staged();
+  env.sheets.Questions.appendRow(['other_1', 'p', '', 'a///b', 'A', '', '["' + CID + '"]']);
+  const before = snap(['Questions', 'Category', 'Pending_Exams', 'Exam_Claims']);
+  assert.deepStrictEqual(act('approvePendingExamCore_', { pendingId: s.a }), { result: 'error', message: 'already_has_questions' });
+  assert.strictEqual(snap(['Questions', 'Category', 'Pending_Exams', 'Exam_Claims']), before); assert.strictEqual(env.files[0].trashed, false);
+  env.sheets.Questions.rows.pop();
+  const cr = env.sheets.Category.rows; cr.splice(cr.findIndex(x => x[0] === 'CVS_53MCQ1'), 1); // prior batch gone -> detector no longer lists
+  assert.strictEqual(act('approvePendingExamCore_', { pendingId: s.a }).message, 'unknown_category');
+  assert.strictEqual(env.sheets.Pending_Exams.rows.find(x => x[0] === s.a)[6], 'PENDING');
+});
+t('reject: REJECTED + note<=500 + claim REJECTED + file trashed, no Category/Questions change; twice -> not_pending; category re-claimable', () => {
+  const s = staged(); const before = snap(['Questions', 'Category']);
+  const r = act('rejectPendingExamCore_', { pendingId: s.a, note: '=' + 'n'.repeat(600) });
+  assert.deepStrictEqual(r, { result: 'success', pendingId: s.a });
+  assert.strictEqual(snap(['Questions', 'Category']), before); assert.strictEqual(calls.ver + calls.mirror.length + calls.logs.length, 0);
+  const p = env.sheets.Pending_Exams.rows.find(x => x[0] === s.a);
+  assert.deepStrictEqual(Array.from(p).slice(6, 9), ['REJECTED', 'rev@kku.ac.th', REV_ISO]);
+  assert.strictEqual(p[10].length, 501); assert.strictEqual(p[10][0], ' '); // 500 chars + formula-safe prefix
+  assert.strictEqual(env.sheets.Exam_Claims.rows[1][6], 'REJECTED'); assert.strictEqual(env.files[0].trashed, true); assert.strictEqual(env.files[1].trashed, false);
+  assert.strictEqual(act('rejectPendingExamCore_', { pendingId: s.a }).message, 'not_pending');
+  assert.strictEqual(act('approvePendingExamCore_', { pendingId: s.a }).message, 'not_pending');
+  assert.strictEqual(act('rejectPendingExamCore_', { pendingId: 'nope-00000000' }).message, 'not_found');
+  assert.strictEqual(act('rejectPendingExamCore_', { pendingId: s.b, note: 5 }).message, 'bad_request');
+  assert.strictEqual(env.sheets.Pending_Exams.rows.find(x => x[0] === s.b)[6], 'PENDING');
+  assert.strictEqual(act('rejectPendingExamCore_', { pendingId: s.b }).result, 'success'); assert.strictEqual(env.sheets.Pending_Exams.rows.find(x => x[0] === s.b)[10], '');
+  // category re-claimable by someone else
+  const cat = env.sheets.Category.rows, st = env.sheets.Structure.rows;
+  const re = J(ctx.claimMissingExamCore_(env.ss, { email: 'c@kku.ac.th', role: 'Student', categoryId: CID, driveFileId: '', pageCount: 5, catRows: cat.map(x => x.slice()), structRows: st.map(x => x.slice()), nowMs: T0 + 90 * MIN }));
+  assert.strictEqual(re.result, 'success', JSON.stringify(re));
+});
+t('router T6b: listPendingExams lock-free outside developerActions array, before askAIExpert; Student forbidden; approve/reject in admin lock before adminActions', () => {
+  assert.ok(!/var developerActions = \[[^\]]*listPendingExams/.test(router));
+  assert.ok(!/var adminActions = \[[^\]]*(approvePendingExam|rejectPendingExam)/.test(router));
+  const iDev = router.indexOf('var developerActions'), iL = router.indexOf("if (action === 'listPendingExams') {"), iAsk = router.indexOf("if (action === 'askAIExpert') {");
+  assert.ok(iDev > -1 && iDev < iL && iL < iAsk && router.split("if (action === 'listPendingExams')").length === 2);
+  assert.ok(router.indexOf("return setModelRpd(data.model") < iL); // after the setModelRpd fallthrough return
+  const lb = router.slice(iL, iAsk);
+  assert.ok(lb.includes('verifyAnySession(data.sessionToken)') && lb.includes("'session_expired'") && lb.includes("'forbidden'") && lb.includes('examAutoPublishRole_(exlU.role)'));
+  assert.ok(!/tryLock|LockService|token_expired/.test(lb));
+  assert.ok(lb.indexOf('session_expired') < lb.indexOf('forbidden') && lb.indexOf('forbidden') < lb.indexOf('listPendingExamsData_'));
+  const iLock = router.indexOf('adminLock.tryLock(25000)'), iA = router.indexOf("if (action === 'approvePendingExam' ||"), iAdm = router.indexOf('var adminActions = [');
+  assert.ok(iLock > -1 && iLock < iA && iA < iAdm && router.split("action === 'approvePendingExam'").length === 3);
+  const ab = router.slice(iA, iAdm);
+  assert.ok(ab.includes('verifyAnySession(data.sessionToken)') && ab.includes("'token_expired'") && ab.includes("'forbidden'") && ab.includes('examAutoPublishRole_(exaU.role)'));
+  assert.ok(ab.indexOf('token_expired') < ab.indexOf('forbidden') && ab.indexOf('forbidden') < ab.indexOf('approvePendingExamCore_') && ab.indexOf('forbidden') < ab.indexOf('rejectPendingExamCore_'));
+  assert.ok(!/data\.(email|userEmail)|userObj|LockService/.test(ab));
+  const vars = ab.match(/var (\w+)/g).map(x => x.slice(4));
+  vars.forEach(v => { assert.ok(/^exa/.test(v), v); assert.strictEqual(router.split(new RegExp('var ' + v + '\\b')).length, 2, v); });
+  assert.ok(/var exlU\b/.test(router) && router.split(/var exlU\b/).length === 2);
 });
 
 console.log('exam-pending-harness: ' + n + ' cases, all assertions passed');

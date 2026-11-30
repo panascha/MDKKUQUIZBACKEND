@@ -307,6 +307,20 @@ function doPost(e) {
       return setModelRpd(data.model, data.rpd, data.priority);
     }
 
+    // listPendingExams — คิวข้อสอบรอ review (exam-pending.gs); lock-free read; Admin + DEVELOPER (owner decision 2026-11-30), Student → 'forbidden'
+    if (action === 'listPendingExams') {
+      var exlU = data.sessionToken ? verifyAnySession(data.sessionToken) : null;
+      if (!exlU || !exlU.email) {
+        return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'session_expired' })).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!examAutoPublishRole_(exlU.role)) {
+        return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'forbidden' })).setMimeType(ContentService.MimeType.JSON);
+      }
+      return ContentService.createTextOutput(JSON.stringify(listPendingExamsData_(doc, {
+        status: data.status, pendingId: data.pendingId, includeQuestions: data.includeQuestions === true
+      }))).setMimeType(ContentService.MimeType.JSON);
+    }
+
     if (action === 'askAIExpert') {
       // --- IntelSphere shared-pool branch: public, rate-limited, ไม่ใช้ admin auth ---
       if (data.provider === "IntelSphere") {
@@ -1875,6 +1889,23 @@ function doPost(e) {
           claimId: data.claimId, questions: data.questions, metadata: data.metadata || '', nowMs: Date.now()
         });
         return ContentService.createTextOutput(JSON.stringify(exsRes)).setMimeType(ContentService.MimeType.JSON);
+      }
+
+      // approvePendingExam / rejectPendingExam — Admin + DEVELOPER (owner decision 2026-11-30); ไม่อยู่ใน adminActions เพราะ verifySessionToken ให้ Student = null → token_expired
+      // ที่นี่ใช้ verifyAnySession: ไม่มี session → token_expired, role ไม่ผ่าน → 'forbidden' (ห้าม token_expired: frontend จะ logout)
+      if (action === 'approvePendingExam' || action === 'rejectPendingExam') {
+        var exaU = data.sessionToken ? verifyAnySession(data.sessionToken) : null;
+        if (!exaU || !exaU.email) {
+          return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'token_expired' })).setMimeType(ContentService.MimeType.JSON);
+        }
+        if (!examAutoPublishRole_(exaU.role)) {
+          return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'forbidden' })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var exaP = { email: String(exaU.email).trim().toLowerCase(), role: exaU.role, displayName: exaU.displayName || String(exaU.email).split('@')[0], pendingId: data.pendingId, nowMs: Date.now() };
+        var exaRes;
+        if (action === 'approvePendingExam') { exaP.metadata = data.metadata || ''; exaRes = approvePendingExamCore_(doc, exaP); }
+        else { exaP.note = data.note; exaRes = rejectPendingExamCore_(doc, exaP); }
+        return ContentService.createTextOutput(JSON.stringify(exaRes)).setMimeType(ContentService.MimeType.JSON);
       }
 
       var adminActions = ['editQuestion', 'deleteQuestion', 'addCategory', 'adminImport', 'updateReportStatus', 'deleteCategory', 'updateCategory', 'deleteGroup', 'setCategorySourcePdf', 'updateAccordionGroup', 'addSubject', 'updateSubject', 'deleteSubject', 'addAnnouncement', 'editAnnouncement', 'deleteAnnouncement', 'runRelationsBatchManual', 'runGlossaryBatchManual', 'runHighYieldBatchManual', 'runKeywordIndexBatchManual', 'bulkAddQuestionCategories', 'bulkSetQuestionCategories', 'bulkDeleteQuestions', 'indexSlideFolder'];
