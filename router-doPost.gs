@@ -1203,6 +1203,20 @@ function doPost(e) {
       }
     }
 
+    // driveProbe / drivePdfChunk — missing-exam T3 (lock-free, Drive read-only; logic in drive-proxy.gs)
+    if (action === 'driveProbe') {
+      var dpA = driveProxyAuth_(data, 'rl_dprobe_', DRIVE_PROXY_PROBE_PER_HOUR_);
+      if (dpA.error) return driveProxyOut_({ result: 'error', message: dpA.error });
+      try { return driveProxyOut_(driveProbeCore_(data.link)); }
+      catch (dpE) { return driveProxyOut_({ result: 'error', message: 'drive_error' }); }
+    }
+    if (action === 'drivePdfChunk') {
+      var dcA = driveProxyAuth_(data, 'rl_dpchunk_', DRIVE_PROXY_CHUNK_PER_HOUR_);
+      if (dcA.error) return driveProxyOut_({ result: 'error', message: dcA.error });
+      try { return driveProxyOut_(drivePdfChunkCore_(data.fileId, data.offset, data.length, data.resourceKey)); }
+      catch (dcE) { return driveProxyOut_({ result: 'error', message: 'drive_error' }); }
+    }
+
     // ----------------------------------------------------
     // IMAGE UPLOAD GROUP (Drive I/O — ไม่จับ script lock)
     // เดิมอยู่ใต้ adminLock 25s: อัปโหลดลง Drive ใช้เวลา 2-5 วิ/รูป ทำให้คนอัปโหลดพร้อมกัน 2-3 คน
