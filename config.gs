@@ -5,6 +5,11 @@ var VOTE_THRESHOLD_CONFIRM = 2;
 
 var REPORT_VOTE_THRESHOLD = 5;
 
+// Exam tracker (exam-tracker.gs) — เลขรุ่นของนิสิตชั้นปี 1 ปัจจุบัน; รุ่นที่ "ควรมีข้อสอบ" ของวิชาชั้นปี N = anchor - (N-1)
+// ★ ต้องแก้ปีละครั้ง (ต้นปีการศึกษา). ค่า 54 = ประมาณจากรุ่น 52 อยู่ชั้นปี 3 ณ 2026-11 — ตรวจซ้ำก่อนใช้จริง
+//   ถ้าผิด getMissingExams จะส่ง anchor.warning กลับมา (anchor_behind / anchor_far_ahead)
+var CURRENT_BATCH_ANCHOR = 54;
+
 // ชื่อผู้รับโอนจริง (PromptPay) — ใช้ที่เดียวทั้ง prompt OCR สลิป + ตรวจ recipient match (donations.gs)
 // ★ นิยามครั้งเดียวที่นี่ ห้าม hardcode ซ้ำใน prompt/การตรวจแยกกัน
 var DONATION_RECIPIENT_NAME = 'ปาณัสม์ จังตระกูล';
