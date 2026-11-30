@@ -139,15 +139,13 @@ function readQuestionCategoryCounts_(ss) {
 }
 
 // ชีท Exam_Claims ยังไม่ถูกสร้าง (T4) → []. คอลัมน์ตาม design 2.1: B=CategoryID E=DriveFileId F=Email G=Status
-function readExamClaims_(ss) {
-  var sh = ss.getSheetByName('Exam_Claims');
-  if (!sh || sh.getLastRow() <= 1) return [];
-  var rows = sh.getDataRange().getValues();
-  var out = [];
-  for (var i = 1; i < rows.length; i++) {
-    out.push({ categoryId: String(rows[i][1] || '').trim(), driveFileId: String(rows[i][4] || '').trim(), email: String(rows[i][5] || '').trim(), status: String(rows[i][6] || '').trim() });
-  }
-  return out;
+// CLAIMED ที่เกิน TTL (ไม่มี heartbeat) → อ่านเป็น EXPIRED ทันที (read-only, ไม่เขียนชีท — sweep จริงยังอยู่ใน claimMissingExamCore_)
+function readExamClaims_(ss, nowMs) {
+  var now = nowMs == null ? Date.now() : nowMs;
+  return examClaimReadRows_(ss.getSheetByName(EXAM_CLAIMS_SHEET)).map(function (c) {
+    return { categoryId: c.categoryId, driveFileId: c.driveFileId, email: c.email,
+      status: c.status === 'CLAIMED' && !examClaimIsLive_(c, now) ? 'EXPIRED' : c.status };
+  });
 }
 
 function parseMissingExamScope_(raw) {
@@ -178,4 +176,138 @@ function getMissingExamsDataCached(scopeRaw, startTime) {
   var response = getMissingExamsData(scope.join(','), startTime);
   putLargeCache(cacheKey, response.getContent(), 300);
   return response;
+}
+
+// ── Exam claims (task #202 / design T4) — จองข้อสอบก่อนแปลง (localized lock tier ที่ router) ──
+// Exam_Claims: A ClaimID, B CategoryID, C SubjectID, D Batch, E DriveFileId, F Email, G Status, H CreatedAt, I UpdatedAt, J BatchesUsed, K BatchBudget, L PendingRef
+// readExamClaims_ ใช้ examClaimReadRows_ (A-K) — ห้ามสลับลำดับคอลัมน์
+var EXAM_CLAIMS_SHEET = 'Exam_Claims';
+var EXAM_CLAIMS_HEADER_ = ['ClaimID', 'CategoryID', 'SubjectID', 'Batch', 'DriveFileId', 'Email', 'Status', 'CreatedAt', 'UpdatedAt', 'BatchesUsed', 'BatchBudget', 'PendingRef'];
+
+function examClaimBangkokDay_(ms) { return new Date(ms + 7 * 3600000).toISOString().slice(0, 10); }
+
+function examClaimBudget_(pages) { return Math.ceil(pages / EXAM_CLAIM_PAGES_PER_BATCH) + EXAM_CLAIM_BATCH_SLACK; }
+
+function examClaimGetSheet_(ss, create) {
+  var sh = ss.getSheetByName(EXAM_CLAIMS_SHEET);
+  if (!sh) {
+    if (!create) return null;
+    sh = ss.insertSheet(EXAM_CLAIMS_SHEET);
+    sh.appendRow(EXAM_CLAIMS_HEADER_);
+    sh.getRange(1, 1, 1, EXAM_CLAIMS_HEADER_.length).setFontWeight('bold').setBackground('#f3f3f3');
+  } else if (create && sh.getLastRow() === 0) {
+    sh.appendRow(EXAM_CLAIMS_HEADER_);
+    sh.getRange(1, 1, 1, EXAM_CLAIMS_HEADER_.length).setFontWeight('bold').setBackground('#f3f3f3');
+  }
+  return sh;
+}
+
+function examClaimMs_(v) { var ms = new Date(v).getTime(); return isNaN(ms) ? 0 : ms; }
+
+function examClaimReadRows_(sh) {
+  var out = [];
+  if (!sh || sh.getLastRow() <= 1) return out;
+  var v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    out.push({
+      row: i + 1, claimId: String(v[i][0] || '').trim(), categoryId: String(v[i][1] || '').trim(), subjectId: String(v[i][2] || '').trim(),
+      batch: v[i][3], driveFileId: String(v[i][4] || '').trim(), email: String(v[i][5] || '').trim().toLowerCase(), status: String(v[i][6] || '').trim(),
+      createdAt: examClaimMs_(v[i][7]), updatedAt: examClaimMs_(v[i][8]),
+      batchesUsed: parseInt(v[i][9], 10) || 0, batchBudget: parseInt(v[i][10], 10) || 0
+    });
+  }
+  return out;
+}
+
+function examClaimLastActivityMs_(c) {
+  var hb = parseInt(CacheService.getScriptCache().get('claim_hb_' + c.claimId) || '0', 10) || 0;
+  return Math.max(c.updatedAt, c.createdAt, hb);
+}
+
+function examClaimIsLive_(c, nowMs) {
+  return c.status === 'CLAIMED' && nowMs - examClaimLastActivityMs_(c) <= EXAM_CLAIM_TTL_MIN * 60000;
+}
+
+function examClaimCounter_(claimId) {
+  return Math.max(parseInt(CacheService.getScriptCache().get('claim_batches_' + claimId) || '0', 10) || 0, 0);
+}
+
+// p = {email, role, categoryId, driveFileId, pageCount, catRows, structRows, nowMs}; email มาจาก session เท่านั้น, response ไม่มี email
+function claimMissingExamCore_(ss, p) {
+  var bad = { result: 'error', message: 'bad_request' };
+  var categoryId = p.categoryId, driveFileId = p.driveFileId == null ? '' : p.driveFileId;
+  if (typeof categoryId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(categoryId)) return bad;
+  if (typeof driveFileId !== 'string' || (driveFileId !== '' && !/^[A-Za-z0-9_-]{25,}$/.test(driveFileId))) return bad;
+  if (typeof p.pageCount !== 'number' && !(typeof p.pageCount === 'string' && p.pageCount.trim() !== '')) return bad;
+  var pages = Number(p.pageCount);
+  if (!isFinite(pages) || Math.floor(pages) !== pages || pages < 1 || pages > EXAM_CLAIM_MAX_PAGES) return bad;
+  var email = String(p.email || '').trim().toLowerCase();
+  var nowMs = p.nowMs;
+
+  var counts = readQuestionCategoryCounts_(ss);
+  if (counts[categoryId] > 0) return { result: 'error', message: 'already_has_questions' };
+  var det = detectMissingExams_(p.catRows, p.structRows, counts, [], { anchor: CURRENT_BATCH_ANCHOR });
+  var item = null;
+  if (det.status === 'success') {
+    for (var i = 0; i < det.items.length; i++) { if (det.items[i].categoryId === categoryId) { item = det.items[i]; break; } }
+  }
+  if (!item) return { result: 'error', message: 'unknown_category' };
+
+  var sh = examClaimGetSheet_(ss, true);
+  var rows = examClaimReadRows_(sh);
+  var nowIso = new Date(nowMs).toISOString();
+  var r, used;
+  for (r = 0; r < rows.length; r++) {
+    if (rows[r].status === 'CLAIMED' && !examClaimIsLive_(rows[r], nowMs)) {
+      used = Math.max(rows[r].batchesUsed, examClaimCounter_(rows[r].claimId));
+      sh.getRange(rows[r].row, 7).setValue('EXPIRED');
+      sh.getRange(rows[r].row, 9, 1, 2).setValues([[nowIso, used]]);
+      rows[r].status = 'EXPIRED';
+      rows[r].batchesUsed = used;
+    }
+  }
+  for (r = 0; r < rows.length; r++) {
+    if (rows[r].status === 'CLAIMED' && rows[r].categoryId === categoryId && rows[r].email === email && email &&
+        (driveFileId === '' || driveFileId === rows[r].driveFileId)) {
+      sh.getRange(rows[r].row, 9).setValue(nowIso);
+      return { result: 'success', claimId: rows[r].claimId, batchBudget: rows[r].batchBudget, resumed: true };
+    }
+  }
+  for (r = 0; r < rows.length; r++) {
+    if (!EXAM_TRACKER_OPEN_CLAIM_[rows[r].status]) continue;
+    if (rows[r].categoryId === categoryId) return { result: 'error', message: 'already_claimed' };
+    if (driveFileId !== '' && rows[r].driveFileId === driveFileId) return { result: 'error', message: 'already_claimed', categoryId: rows[r].categoryId };
+  }
+  if (!requireRole_({ role: p.role }, 'DEVELOPER')) {
+    var today = examClaimBangkokDay_(nowMs), todayN = 0;
+    for (r = 0; r < rows.length; r++) {
+      if (rows[r].email === email && rows[r].status !== 'CANCELLED' && rows[r].createdAt && examClaimBangkokDay_(rows[r].createdAt) === today) todayN++;
+    }
+    if (todayN >= EXAM_CLAIMS_PER_DAY) return { result: 'error', message: 'daily_cap' };
+  }
+  var budget = examClaimBudget_(pages), claimId = Utilities.getUuid();
+  sh.appendRow([claimId, categoryId, item.subjectId, item.expectedBatch, driveFileId, email, 'CLAIMED', nowIso, nowIso, 0, budget, '']);
+  return { result: 'success', claimId: claimId, batchBudget: budget, resumed: false };
+}
+
+// read-only; ใช้ใน convertPdfBatch (lock-free)
+function examClaimGate_(ss, claimId, email, nowMs) {
+  var no = { ok: false, message: 'claim_invalid' };
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(claimId) || !email) return no;
+  var rows = examClaimReadRows_(examClaimGetSheet_(ss, false));
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].claimId !== claimId) continue;
+    return rows[i].email === email && examClaimIsLive_(rows[i], nowMs) ? { ok: true, claim: rows[i] } : no;
+  }
+  return no;
+}
+
+// counter + heartbeat อยู่ใน CacheService เท่านั้น (non-atomic โดยออกแบบ — tier ไม่มี lock)
+function examClaimTakeBatch_(claim, nowMs) {
+  var used = Math.max(examClaimCounter_(claim.claimId), claim.batchesUsed);
+  if (used >= claim.batchBudget) return { ok: false, message: 'claim_budget_exhausted' };
+  var cache = CacheService.getScriptCache();
+  cache.put('claim_batches_' + claim.claimId, String(used + 1), 21600);
+  cache.put('claim_hb_' + claim.claimId, String(nowMs), 21600);
+  return { ok: true };
 }

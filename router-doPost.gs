@@ -460,6 +460,23 @@ function doPost(e) {
           result: 'error', message: 'ขณะนี้ไม่มี Gemini API Key ที่พร้อมใช้งาน (โควต้ารายวันเต็มทุก Key) กรุณาลองใหม่พรุ่งนี้'
         })).setMimeType(ContentService.MimeType.JSON);
       }
+      // exam claim gate (exam-tracker.gs) — เฉพาะ call ที่แนบ claimId; ไม่มี claimId = พฤติกรรมเดิม; lock-free, ไม่เขียนชีท
+      if (data.claimId) {
+        var ecDoc = SpreadsheetApp.openById(SHEET_ID);
+        var ecEmail = pcUser.email ? String(pcUser.email).trim().toLowerCase() : '';
+        var ecIsDev = requireRole_(pcUser, 'DEVELOPER');
+        if (!ecIsDev && !checkActionRateLimit('rl_pdfconv_em_', ecEmail || 'anon', EXAM_CONVERT_CLAIM_BATCHES_PER_HOUR)) {
+          return ContentService.createTextOutput(JSON.stringify({ result: 'error', message: 'daily_cap' })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var ecGate = examClaimGate_(ecDoc, String(data.claimId), ecEmail, Date.now());
+        if (!ecGate.ok) {
+          return ContentService.createTextOutput(JSON.stringify({ result: 'error', message: ecGate.message })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var ecTake = examClaimTakeBatch_(ecGate.claim, Date.now());
+        if (!ecTake.ok) {
+          return ContentService.createTextOutput(JSON.stringify({ result: 'error', message: ecTake.message })).setMimeType(ContentService.MimeType.JSON);
+        }
+      }
       try {
         var pcRes = callGeminiConverter(pcPrompt, pcKeyInfo, pcPdf, pcImages);
         var pcOut = JSON.stringify({
@@ -1306,7 +1323,7 @@ function doPost(e) {
     // ----------------------------------------------------
     // LOCALIZED LOCK GROUP (Locks briefly for writes, tryLock 15s)
     // ----------------------------------------------------
-    var localizedActions = ['submitVote', 'submitReport', 'voteOnReport', 'deleteSession', 'saveStudentId', 'syncSubjectPopularity'];
+    var localizedActions = ['submitVote', 'submitReport', 'voteOnReport', 'deleteSession', 'saveStudentId', 'syncSubjectPopularity', 'claimMissingExam'];
     if (localizedActions.indexOf(action) > -1) {
       var lock = LockService.getScriptLock();
       var acquired = lock.tryLock(15000);
@@ -1416,6 +1433,23 @@ function doPost(e) {
             popSheet.appendRow([popEmail, popSubjectId, popCount, new Date()]);
           }
           return ContentService.createTextOutput(JSON.stringify({ 'result': 'success' })).setMimeType(ContentService.MimeType.JSON);
+        }
+
+        // claimMissingExam — จองข้อสอบที่ยังไม่มี (exam-tracker.gs); email มาจาก session เท่านั้น, response ไม่มี email
+        if (action === 'claimMissingExam') {
+          if (!checkActionRateLimit('rl_claim_', data.sessionToken || 'anon', 20)) {
+            return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'rate_limited' })).setMimeType(ContentService.MimeType.JSON);
+          }
+          var ecU = verifyAnySession(data.sessionToken);
+          if (!ecU || !ecU.email) {
+            return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'session_expired' })).setMimeType(ContentService.MimeType.JSON);
+          }
+          var ecRes = claimMissingExamCore_(doc, {
+            email: String(ecU.email).trim().toLowerCase(), role: ecU.role,
+            categoryId: data.categoryId, driveFileId: data.driveFileId || '', pageCount: data.pageCount,
+            catRows: getCategorySheetDataCached(doc), structRows: getStructureSheetDataCached(doc), nowMs: Date.now()
+          });
+          return ContentService.createTextOutput(JSON.stringify(ecRes)).setMimeType(ContentService.MimeType.JSON);
         }
 
         if (action === 'submitVote') {

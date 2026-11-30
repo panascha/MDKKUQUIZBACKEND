@@ -10,6 +10,14 @@ var REPORT_VOTE_THRESHOLD = 5;
 //   ถ้าผิด getMissingExams จะส่ง anchor.warning กลับมา (anchor_behind / anchor_far_ahead)
 var CURRENT_BATCH_ANCHOR = 54;
 
+// Exam claims (exam-tracker.gs) — จองข้อสอบก่อนแปลง; ค่าเริ่มต้นเป็นค่าเดาจาก design (ปรับได้ที่นี่ที่เดียว)
+var EXAM_CLAIM_TTL_MIN = 120;          // ไม่มี batch นาน 120 นาที -> EXPIRED (lazy, ตอน claim ครั้งถัดไป)
+var EXAM_CLAIMS_PER_DAY = 2;           // ต่ออีเมลต่อวัน (เวลาไทย); DEVELOPER ไม่ติดเพดาน
+var EXAM_CLAIM_MAX_PAGES = 400;        // pageCount สูงสุดที่รับตอน claim
+var EXAM_CLAIM_PAGES_PER_BATCH = 4;    // worst case = fallback batch ของ PDF สแกน (splitter.js CONV_FALLBACK_PAGES_PER_BATCH)
+var EXAM_CLAIM_BATCH_SLACK = 3;        // retry/RECITATION fallback
+var EXAM_CONVERT_CLAIM_BATCHES_PER_HOUR = 80; // email-keyed ต่อชั่วโมง สำหรับ convertPdfBatch ที่มี claimId (ทุก token ของอีเมลเดียวกันรวมกัน)
+
 // ชื่อผู้รับโอนจริง (PromptPay) — ใช้ที่เดียวทั้ง prompt OCR สลิป + ตรวจ recipient match (donations.gs)
 // ★ นิยามครั้งเดียวที่นี่ ห้าม hardcode ซ้ำใน prompt/การตรวจแยกกัน
 var DONATION_RECIPIENT_NAME = 'ปาณัสม์ จังตระกูล';
