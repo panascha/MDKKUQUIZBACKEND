@@ -7,6 +7,8 @@
    Order: hit -> inflight -> per-user limit -> daily budget -> set inflight -> run.
    Model pick (data.models) is resolved server-side against VERIFY_STUDENT_MODEL_WHITELIST ∩ live catalog
    (resolveVerifyModels_, verify-questions.gs); off-list picks fall back to VERIFY_DEFAULTS.
+   Images: row[2] Drive images are attached server-side (never from the client). svg/media choices,
+   require_img, PDF, non-Drive urls or >4 images → not_verifiable with a reason.
 */
 
 var VERIFY_STUDENT_RATE_LIMIT = 5;      // cache-MISS runs per hour per email
@@ -16,7 +18,7 @@ var VERIFY_NEG_TTL = 600;               // inconclusive verdicts
 // > worst-case run (2 solver chains ≤3 calls each + judge ≤2, bounded by the ~6-min GAS limit) —
 // shorter and a re-poll after expiry would start a second paid run of the same question.
 var VERIFY_INFLIGHT_TTL = 360;
-var VERIFY_PROMPT_VER = 'v2';
+var VERIFY_PROMPT_VER = 'v3'; // v3: image questions verifiable (row[2] in cache key)
 
 function verifyStudentErr_(message, extra) {
   var o = { result: 'error', message: message };
@@ -33,7 +35,8 @@ function verifyStudentMd5_(s) {
 
 // คืน {q} หรือ {err} — q ไม่มี suggestedAnswer/reportDetail โดยตั้งใจ
 function buildStudentVerifyQuestion_(row) {
-  if (String(row[2] == null ? '' : row[2]).trim()) return { err: verifyStudentErr_('not_verifiable', { reason: 'has_image' }) };
+  var im = verifyParseImages_(row[2]); // Drive images are verified; require_img/PDF/non-Drive/>4 are not
+  if (im.reason) return { err: verifyStudentErr_('not_verifiable', { reason: im.reason }) };
   var choicesArr = String(row[3] == null ? '' : row[3]).split('///').map(function (c) { return c.trim(); });
   var mediaRe = /^<svg|drive\.google\.com|^https?:|\[IMAGE_PENDING\]|googleusercontent/i;
   for (var i = 0; i < choicesArr.length; i++) {
@@ -41,7 +44,9 @@ function buildStudentVerifyQuestion_(row) {
   }
   var dbIdx = choicesArr.indexOf(String(row[4] == null ? '' : row[4]).trim());
   if (choicesArr.length < 2 || dbIdx < 0) return { err: verifyStudentErr_('not_verifiable', { reason: 'bad_data' }) };
-  return { q: { qid: String(row[0]), questionText: String(row[1]), choices: choicesArr, correctAnswer: dbIdx } };
+  var q = { qid: String(row[0]), questionText: String(row[1]), choices: choicesArr, correctAnswer: dbIdx };
+  if (im.urls.length) q.imageUrls = im.urls;
+  return { q: q };
 }
 
 function verifyStudentVerdictTag_(v, dbIdx) {
@@ -75,7 +80,7 @@ function verifyQuestionStudent(data) {
 
   var models = resolveVerifyModels_(data.models, true, getIntelSphereModelCatalog());
   var hash = verifyStudentMd5_([VERIFY_PROMPT_VER, models.solverA, models.solverB, models.judge,
-    String(row[1]), String(row[3]), String(row[4])].join('\u0001'));
+    String(row[1]), String(row[3]), String(row[4]), String(row[2])].join('\u0001'));
   var key = 'vfy_' + hash;
   var flKey = 'vfyfl_' + hash;
   var cache = CacheService.getScriptCache();

@@ -496,6 +496,7 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
       try {
+        verifyAttachImagesAdmin_(data.questions); // images come from the saved sheet row, never the client
         var vqRes = verifyQuestionBatch(data.questions, vqUser,
           resolveVerifyModels_(data.models, false, getIntelSphereModelCatalog()));
         return ContentService.createTextOutput(JSON.stringify(vqRes)).setMimeType(ContentService.MimeType.JSON);

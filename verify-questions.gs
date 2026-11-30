@@ -8,6 +8,9 @@
    2. Solver B never reuses Solver A's served model (no false consensus); fallbacks prefer another provider.
    3. Auto-approve only when both match AND match DB answer; else escalate to the judge, whose chain
       excludes both solvers' served models.
+   4. Image questions (q.imageUrls, from the saved sheet row — never from the client): chains keep only
+      vision-capable candidates; images are delivered strictly (IntelSphere throws instead of answering
+      blind; AI Studio gets fetched data URIs). Transport per VERIFY_IMAGE_TRANSPORT.
    Auth: verifyAdmin OR verifySessionToken (admin) / verifyAnySession (student, verify-student.gs)
    Lock: none around LLM calls.
 */
@@ -28,7 +31,31 @@ var VERIFY_JUDGE_MAX = 2;
 // Q4: students may pick, but only from this list (∩ live catalog). Small gemma models are excluded on purpose.
 var VERIFY_STUDENT_MODEL_WHITELIST = ['deepseek-v4.1-flash-maas', 'gemini-4-argon', 'gemini-3.8-flash', 'grok-4.7', 'glm-5.2-maas', 'qwen3.8-27b'];
 
+// How IntelSphere candidates receive images: 'https' (lh3 image_url) | 'data' (base64 data: URI) | 'none'
+// (IntelSphere treated as non-vision; only aistudio:* reads images). Set from the gateway probe result.
+// AI Studio always gets data URIs.
+var VERIFY_IMAGE_TRANSPORT = 'https';
+var VERIFY_MAX_IMAGES = 4;
+
 function isAIStudioCandidate_(m) { return String(m || '').indexOf(VERIFY_AISTUDIO_PREFIX) === 0; }
+
+function verifyCandidateVision_(m) {
+  return isAIStudioCandidate_(m) ? true : (VERIFY_IMAGE_TRANSPORT !== 'none' && isVisionModel(m));
+}
+
+// {id: 'A เริ่มต้น · อ่านรูปได้'} — short Thai role/capability label for every option id
+function verifyModelHints_(ids, defaults) {
+  var out = {};
+  ids.forEach(function (id) {
+    var parts = [];
+    if (id === defaults.solverA) parts.push('A เริ่มต้น');
+    if (id === defaults.solverB) parts.push('B เริ่มต้น');
+    if (id === defaults.judge) parts.push('ผู้ตัดสินเริ่มต้น');
+    parts.push(verifyCandidateVision_(id) ? 'อ่านรูปได้' : 'ไม่อ่านรูป');
+    out[id] = parts.join(' · ');
+  });
+  return out;
+}
 
 function verifyCandidateProvider_(m) {
   return isAIStudioCandidate_(m) ? 'AIStudio' : (inferProviderFromModel(m) || '?');
@@ -54,7 +81,13 @@ function verifyLiveModels_(catalog) {
 function verifyModelOptions_(catalog, isStudent) {
   var live = verifyLiveModels_(catalog);
   var solvers = isStudent ? VERIFY_STUDENT_MODEL_WHITELIST.filter(function (m) { return live.indexOf(m) >= 0; }) : live;
-  return { solvers: solvers, judges: VERIFY_AISTUDIO_JUDGES.concat(solvers), defaults: VERIFY_DEFAULTS };
+  var judges = VERIFY_AISTUDIO_JUDGES.concat(solvers);
+  var ids = verifyUniq_(solvers.concat(judges));
+  return {
+    solvers: solvers, judges: judges, defaults: VERIFY_DEFAULTS,
+    hints: verifyModelHints_(ids, VERIFY_DEFAULTS),
+    vision: ids.filter(verifyCandidateVision_)
+  };
 }
 
 // Untrusted client pick → {solverA, solverB, judge}. Anything off-list silently becomes the default;
@@ -72,7 +105,8 @@ function resolveVerifyModels_(req, isStudent, catalog) {
 
 // Ordered candidates for one solver. otherServed = Solver A's served model (only for B): never reused,
 // and B's fallbacks prefer a provider different from A's.
-function buildSolverChain_(requested, fallbacks, otherServed) {
+// needVision (image question): intel candidates and judges are limited to vision-capable models.
+function buildSolverChain_(requested, fallbacks, otherServed, needVision) {
   var avoidProvider = otherServed ? verifyCandidateProvider_(otherServed) : null;
   var fb = fallbacks.filter(function (m) { return m !== requested; });
   if (avoidProvider) {
@@ -80,27 +114,71 @@ function buildSolverChain_(requested, fallbacks, otherServed) {
       .concat(fb.filter(function (m) { return verifyCandidateProvider_(m) === avoidProvider; }));
   }
   var intel = verifyUniq_([requested].concat(fb)).filter(function (m) { return !isAIStudioCandidate_(m) && m !== otherServed; });
+  if (needVision) intel = intel.filter(verifyCandidateVision_);
   var cross = VERIFY_CROSS_POOL.filter(function (m) { return m !== otherServed; });
   return intel.slice(0, VERIFY_SOLVER_INTELSPHERE_MAX).concat(cross.slice(0, 1));
 }
 
-function buildJudgeChain_(requested, solverServed) {
-  return verifyUniq_([requested].concat(VERIFY_JUDGE_FALLBACKS))
-    .filter(function (m) { return solverServed.indexOf(m) < 0; })
-    .slice(0, VERIFY_JUDGE_MAX);
+function buildJudgeChain_(requested, solverServed, needVision) {
+  var c = verifyUniq_([requested].concat(VERIFY_JUDGE_FALLBACKS))
+    .filter(function (m) { return solverServed.indexOf(m) < 0; });
+  if (needVision) c = c.filter(verifyCandidateVision_);
+  return c.slice(0, VERIFY_JUDGE_MAX);
+}
+
+// Sheet `img` field (`///`-joined) → {urls:[canonical lh3 urls]} or {reason}. Only Drive-hosted raster
+// images are verifiable; require_img / PDF / preview / non-Drive urls / too many → reason.
+function verifyParseImages_(imgField) {
+  var parts = String(imgField == null ? '' : imgField).split('///')
+    .map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+  if (!parts.length) return { urls: [] };
+  var low = parts.map(function (s) { return s.toLowerCase(); });
+  if (low.some(function (s) { return s.indexOf('require_img') >= 0; })) return { reason: 'require_img' };
+  if (low.some(function (s) { return s.indexOf('.pdf') >= 0 || s.indexOf('/preview') >= 0; })) return { reason: 'pdf' };
+  var urls = [];
+  for (var i = 0; i < parts.length; i++) {
+    var m = parts[i].match(/\/d\/([A-Za-z0-9_-]+)/) || parts[i].match(/[?&]id=([A-Za-z0-9_-]+)/);
+    if (!m) return { reason: 'unsupported_image' };
+    urls.push('https://lh3.googleusercontent.com/d/' + m[1] + '=w1000');
+  }
+  if (urls.length > VERIFY_MAX_IMAGES) return { reason: 'too_many_images' };
+  return { urls: urls };
+}
+
+// data: URIs of q.imageUrls (memoized on q). Throws (no url in message) so a blind answer is impossible.
+function verifyImageData_(q) {
+  if (q._imgData) return q._imgData;
+  q._imgData = q.imageUrls.map(function (u) {
+    var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
+    var blob = r.getResponseCode() === 200 ? r.getBlob() : null;
+    var mime = blob ? String(blob.getContentType() || '') : '';
+    if (!blob || mime.indexOf('image/') !== 0) throw new Error('image fetch failed');
+    return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  });
+  return q._imgData;
+}
+
+// Images to hand to one candidate (null = none).
+function verifyImagesFor_(q, candidate) {
+  if (!q || !q.imageUrls || !q.imageUrls.length) return null;
+  if (isAIStudioCandidate_(candidate)) return verifyImageData_(q);
+  return VERIFY_IMAGE_TRANSPORT === 'data' ? verifyImageData_(q) : q.imageUrls;
 }
 
 // One call on exactly one model. Returns raw text; throws on any failure so the chain moves on.
-function callVerifyModel_(prompt, candidate) {
+// q (optional): carries imageUrls; image questions are delivered strictly or the candidate fails.
+function callVerifyModel_(prompt, candidate, q) {
   if (isAIStudioCandidate_(candidate)) {
     var model = candidate.slice(VERIFY_AISTUDIO_PREFIX.length);
     var keyInfo = getAvailableAIKey('Gemini', model);
     if (!keyInfo || keyInfo.model !== model) throw new Error('no AI Studio quota for ' + model);
     keyInfo.fallbackModels = []; // pin: callGeminiAI must not answer with a different model
-    return callGeminiAI(prompt, keyInfo, null);
+    return callGeminiAI(prompt, keyInfo, verifyImagesFor_(q, candidate));
   }
-  var raw = executeChatbotQuery(prompt, candidate, 1, null, null, { strict: true });
+  var imgs = verifyImagesFor_(q, candidate);
+  var raw = executeChatbotQuery(prompt, candidate, 1, null, imgs, { strict: true, requireImages: !!imgs });
   if (raw.servedModel !== candidate) throw new Error('served ' + raw.servedModel + ' instead of ' + candidate);
+  if (imgs && raw.imagesSent !== true) throw new Error('images not delivered to ' + candidate);
   return raw.content;
 }
 
@@ -126,6 +204,12 @@ function verifyEntry_(base, fields) {
   var fb = (fields.solvers || []).some(function (s) { return s.fallbackUsed; });
   if (fields.judgeUsed && fields.judgeModel !== base.requested.judge) fb = true;
   out.fallbackUsed = fb;
+  // Admin: images exist but could not be delivered (require_img/pdf/non-Drive/>4/qid not found).
+  // Verdict is text-only — flag it and never report consensus-verified (admin must review).
+  if (base.imageSkipped) {
+    out.textOnly = true;
+    if (out.confidence === 'consensus-verified') out.confidence = 'needs-review';
+  }
   return out;
 }
 
@@ -154,9 +238,15 @@ function verifyQuestionBatch(questions, adminUser, models) {
     }
     try {
       var solverErrors = [];
-      var solveA = runVerifyChain_(buildSolverChain_(models.solverA, VERIFY_FALLBACKS.solverA, null),
+      var needVision = !!(q.imageUrls && q.imageUrls.length);
+      if (needVision) {
+        [models.solverA, models.solverB].forEach(function (m) {
+          if (!verifyCandidateVision_(m)) solverErrors.push({ model: m, error: 'ไม่รองรับรูปภาพ — ใช้โมเดลสำรอง' });
+        });
+      }
+      var solveA = runVerifyChain_(buildSolverChain_(models.solverA, VERIFY_FALLBACKS.solverA, null, needVision),
         function (m) { return solveWithModel_(q, m, models.solverA); }, solverErrors);
-      var solveB = runVerifyChain_(buildSolverChain_(models.solverB, VERIFY_FALLBACKS.solverB, solveA ? solveA.model : null),
+      var solveB = runVerifyChain_(buildSolverChain_(models.solverB, VERIFY_FALLBACKS.solverB, solveA ? solveA.model : null, needVision),
         function (m) { return solveWithModel_(q, m, models.solverB); }, solverErrors);
 
       if (!solveA && !solveB) {
@@ -168,7 +258,9 @@ function verifyQuestionBatch(questions, adminUser, models) {
       var base = {
         qid: q.qid,
         requested: { solverA: models.solverA, solverB: models.solverB, judge: models.judge },
-        solverErrors: solverErrors
+        solverErrors: solverErrors,
+        imageCount: needVision ? q.imageUrls.length : 0,
+        imageSkipped: q.imageSkipped
       };
 
       // เหลือโมเดลเดียว = ไม่มีสัญญาณ consensus เลย ห้ามส่งเข้า judge
@@ -205,7 +297,7 @@ function verifyQuestionBatch(questions, adminUser, models) {
 
       // 3) Escalate to judge — chain excludes both solvers' served models (independent arbiter)
       var judgeErrors = [];
-      var judgeRes = runVerifyChain_(buildJudgeChain_(models.judge, servedPair),
+      var judgeRes = runVerifyChain_(buildJudgeChain_(models.judge, servedPair, needVision),
         function (m) { return judgeDisagreement_(q, solveA, solveB, m); }, judgeErrors);
       var judgeError = judgeRes ? null
         : (judgeErrors.map(function (x) { return x.model + ': ' + x.error; }).join(' | ') || 'no independent judge available');
@@ -308,7 +400,7 @@ function parseVerifyJson_(raw) {
  */
 function solveWithModel_(q, model, requested) {
   var prompt = buildVerifyPrompt_(q);
-  var content = callVerifyModel_(prompt, model);
+  var content = callVerifyModel_(prompt, model, q);
   var parsed = parseVerifyJson_(content);
   if (!parsed) {
     throw new Error('Solver ' + model + ' returned non-JSON: ' + String(content || '').slice(0, 200));
@@ -355,7 +447,7 @@ function normalizeChoiceIndex_(raw, len) {
  */
 function judgeDisagreement_(q, solveA, solveB, judgeModel) {
   var prompt = buildJudgePrompt_(q, solveA, solveB);
-  var raw = callVerifyModel_(prompt, judgeModel);
+  var raw = callVerifyModel_(prompt, judgeModel, q);
   var parsed = parseVerifyJson_(raw);
   if (!parsed) {
     throw new Error('Judge returned non-JSON: ' + String(raw || '').slice(0, 200));
@@ -377,14 +469,44 @@ function judgeDisagreement_(q, solveA, solveB, judgeModel) {
   };
 }
 
+function verifyImageNote_(q) {
+  return 'The question includes ' + q.imageUrls.length + ' attached image(s); use them to answer.';
+}
+
+/**
+ * Admin path only: attach images from the saved sheet row by qid. Client-supplied imageUrls /
+ * imageSkipped are always discarded. Unresolvable images (or qid missing / not in sheet -> 'not_found')
+ * leave the question text-only with imageSkipped=reason; verifyEntry_ then flags textOnly + caps confidence.
+ */
+function verifyAttachImagesAdmin_(questions) {
+  if (!Array.isArray(questions)) return;
+  var rows = null;
+  questions.forEach(function (q) {
+    if (!q || typeof q !== 'object') return;
+    delete q.imageUrls; delete q.imageSkipped;
+    if (!q.qid) { q.imageSkipped = 'not_found'; return; }
+    if (rows === null) {
+      try { rows = getAllQuestionsCached(null, null) || []; }
+      catch (e) { rows = []; console.warn('verifyAttachImagesAdmin_: ' + (e.message || e)); }
+    }
+    var row = null;
+    for (var i = 0; i < rows.length; i++) if (String(rows[i][0]) === String(q.qid)) { row = rows[i]; break; }
+    if (!row) { q.imageSkipped = 'not_found'; return; }
+    var p = verifyParseImages_(row[2]);
+    if (p.urls && p.urls.length) q.imageUrls = p.urls;
+    else if (p.reason) q.imageSkipped = p.reason;
+  });
+}
+
 /** Build solver prompt (clinical reasoning style) */
 function buildVerifyPrompt_(q) {
   var lines = [
     'You are a Medical Education Expert. Analyze this question and choose the single best answer.',
     '',
-    'Question: ' + q.questionText,
-    'Choices:'
+    'Question: ' + q.questionText
   ];
+  if (q.imageUrls && q.imageUrls.length) lines.push(verifyImageNote_(q));
+  lines.push('Choices:');
   for (var i = 0; i < q.choices.length; i++) {
     lines.push(i + ') ' + q.choices[i]);
   }
@@ -417,12 +539,15 @@ function buildJudgePrompt_(q, solveA, solveB) {
   var lines = [
     'You are a Clinical Arbiter. Two models solved the same medical question and disagreed.',
     '',
-    'Question: ' + q.questionText,
+    'Question: ' + q.questionText
+  ];
+  if (q.imageUrls && q.imageUrls.length) lines.push(verifyImageNote_(q));
+  lines = lines.concat([
     'Choices: ' + JSON.stringify(q.choices),
     '',
     'Model A (' + solveA.model + ') chose ' + solveA.choice + ': "' + solveA.rationale + '"',
     'Model B (' + solveB.model + ') chose ' + solveB.choice + ': "' + solveB.rationale + '"'
-  ];
+  ]);
   // Inject reported-discrepancy context so judge weighs student's correction
   var hasReported = (q.suggestedAnswer !== undefined && q.suggestedAnswer !== null && q.suggestedAnswer !== '') ||
                     (q.reportDetail && String(q.reportDetail).trim() !== '');

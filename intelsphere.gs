@@ -480,6 +480,8 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
   // ยอมทิ้งรูปแล้วแจ้งนิสิต ดีกว่าให้ AI ตอบมั่นใจทั้งที่ไม่เคยเห็นรูป (โจทย์แพทย์ = อันตราย)
   var wantImages = !!(imageUrls && imageUrls.length);
   var sendImages = wantImages && isVisionModel(actualModel);
+  // opts.requireImages (verify): never answer blind — throw so the caller's chain moves to a vision model
+  if (opts.requireImages && wantImages && !sendImages) throw new Error("strict: " + actualModel + " cannot read images");
 
   var msgContent = prompt;
   if (sendImages) {
@@ -514,6 +516,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
     // Guard: gateway คืน 200 แต่ body.choices หาย (เช่น llama-4-maverick+รูป) → retry text-only
     if (!body.choices || !body.choices[0]) {
       if (sendImages) {
+        if (opts.requireImages) throw new Error("strict: no choices for image request on " + actualModel);
         console.warn("[IntelSphere] 200 without choices on multimodal — retrying text-only: " + actualModel);
         var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null, opts);
         textOnly.imagesSent = false;
@@ -567,6 +570,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
     // gateway อาจไม่รองรับ content-array (ยังไม่เคยยืนยัน) → ลองใหม่แบบ text-only ครั้งเดียว
     // ไม่นับ attempt เพิ่ม เพราะไม่ได้เปลี่ยน key/provider แค่ถอดรูปออก
     if (sendImages) {
+      if (opts.requireImages) throw new Error("strict: gateway rejected image request on " + actualModel);
       console.warn("[IntelSphere] 400 with multimodal content — retrying text-only for model " + actualModel);
       var textOnly = executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, null, opts);
       textOnly.imagesSent = false;
