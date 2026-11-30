@@ -2125,14 +2125,14 @@ function doPost(e) {
         }
 
         if (action === 'adminImport') {
-          var sheetMap = {
-            'struct': 'Structure',
-            'category': 'Category',
-            'ques': 'Questions'
-          };
-
           var payload = data.data;
-          var realSheetName = sheetMap[payload.sheetName] || payload.sheetName;
+          var realSheetName = resolveAdminImportSheet_(payload && payload.sheetName);
+          if (!realSheetName) {
+            return ContentService.createTextOutput(JSON.stringify({
+              'result': 'error',
+              'message': 'sheetName ไม่ถูกต้อง (ใช้ได้เฉพาะ struct, category, ques)'
+            })).setMimeType(ContentService.MimeType.JSON);
+          }
           var targetSheet = doc.getSheetByName(realSheetName);
 
           if (!targetSheet) {

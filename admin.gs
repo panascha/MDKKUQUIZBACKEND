@@ -130,6 +130,15 @@ function requireRole_(userObj, role) {
   return !!userObj && String(userObj.role).trim() === role;
 }
 
+// adminImport: ชื่อชีทจาก client -> ชื่อชีทจริง; คืน null ถ้าไม่อยู่ใน whitelist (กัน append ลง Admins/Sessions/AI_Config ฯลฯ)
+// รับทั้ง key ย่อที่ DATABASE/tools ส่ง (struct/category/ques) และชื่อเต็ม (เดิม fallback ผ่านชื่อดิบ)
+var ADMIN_IMPORT_SHEETS_ = { struct: 'Structure', category: 'Category', ques: 'Questions',
+                             Structure: 'Structure', Category: 'Category', Questions: 'Questions' };
+function resolveAdminImportSheet_(name) {
+  if (typeof name !== 'string') return null;
+  return Object.prototype.hasOwnProperty.call(ADMIN_IMPORT_SHEETS_, name) ? ADMIN_IMPORT_SHEETS_[name] : null;
+}
+
 function uploadToDrive(base64Data, filename, mimeType) {
   try {
     var parentFolder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
