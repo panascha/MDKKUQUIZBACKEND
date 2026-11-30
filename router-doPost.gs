@@ -1861,6 +1861,22 @@ function doPost(e) {
         }
       }
 
+      // submitConvertedExam — ส่งข้อสอบที่แปลงแล้ว (exam-pending.gs); verifyAnySession (Student ได้ → stage), Admin/DEVELOPER → publish; email มาจาก session เท่านั้น
+      if (action === 'submitConvertedExam') {
+        if (!checkActionRateLimit('rl_exsubmit_', data.sessionToken || 'anon', 20)) {
+          return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'rate_limited' })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var exsU = verifyAnySession(data.sessionToken);
+        if (!exsU || !exsU.email) {
+          return ContentService.createTextOutput(JSON.stringify({ 'result': 'error', 'message': 'session_expired' })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var exsRes = submitConvertedExamCore_(doc, {
+          email: String(exsU.email).trim().toLowerCase(), role: exsU.role, displayName: exsU.displayName || String(exsU.email).split('@')[0],
+          claimId: data.claimId, questions: data.questions, metadata: data.metadata || '', nowMs: Date.now()
+        });
+        return ContentService.createTextOutput(JSON.stringify(exsRes)).setMimeType(ContentService.MimeType.JSON);
+      }
+
       var adminActions = ['editQuestion', 'deleteQuestion', 'addCategory', 'adminImport', 'updateReportStatus', 'deleteCategory', 'updateCategory', 'deleteGroup', 'setCategorySourcePdf', 'updateAccordionGroup', 'addSubject', 'updateSubject', 'deleteSubject', 'addAnnouncement', 'editAnnouncement', 'deleteAnnouncement', 'runRelationsBatchManual', 'runGlossaryBatchManual', 'runHighYieldBatchManual', 'runKeywordIndexBatchManual', 'bulkAddQuestionCategories', 'bulkSetQuestionCategories', 'bulkDeleteQuestions', 'indexSlideFolder'];
       if (adminActions.indexOf(action) > -1) {
         var userObj = null;

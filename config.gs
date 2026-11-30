@@ -18,6 +18,10 @@ var EXAM_CLAIM_PAGES_PER_BATCH = 4;    // worst case = fallback batch ของ 
 var EXAM_CLAIM_BATCH_SLACK = 3;        // retry/RECITATION fallback
 var EXAM_CONVERT_CLAIM_BATCHES_PER_HOUR = 80; // email-keyed ต่อชั่วโมง สำหรับ convertPdfBatch ที่มี claimId (ทุก token ของอีเมลเดียวกันรวมกัน)
 
+// Exam submit (exam-pending.gs) — ส่งข้อสอบที่แปลงแล้วเข้าระบบ
+var EXAM_SUBMIT_MAX_QUESTIONS = 200;          // จำนวนข้อสูงสุดต่อ submit
+var EXAM_PENDING_SUBFOLDER = 'Pending_Exams'; // โฟลเดอร์ใน DRIVE_FOLDER_ID เก็บ payload JSON ของ submission ที่รอ review
+
 // ชื่อผู้รับโอนจริง (PromptPay) — ใช้ที่เดียวทั้ง prompt OCR สลิป + ตรวจ recipient match (donations.gs)
 // ★ นิยามครั้งเดียวที่นี่ ห้าม hardcode ซ้ำใน prompt/การตรวจแยกกัน
 var DONATION_RECIPIENT_NAME = 'ปาณัสม์ จังตระกูล';
