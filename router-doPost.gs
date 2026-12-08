@@ -48,32 +48,26 @@ function doPost(e) {
           result: 'error', message: 'missing subject'
         })).setMimeType(ContentService.MimeType.JSON);
       }
+      // อ่านเฉพาะ 3 คอลัมน์ key ก่อน (ห้าม getDataRange ทั้งชีต — คอลัมน์ blob ใหญ่) · email ไม่สนตัวพิมพ์
+      var gpEmail = progressEmailKey_(gpUser.email);
       var gpSheet = doc.getSheetByName("Progress");
-      if (gpSheet && gpSheet.getLastRow() > 1 && gpSheet.getLastColumn() >= 4) {
-        // อ่านเฉพาะ 3 คอลัมน์ key ก่อน (ห้าม getDataRange ทั้งชีต — คอลัมน์ blob ใหญ่ อ่านทุกแถวทุก request ไม่ไหว)
-        var gpKeys = gpSheet.getRange(1, 1, gpSheet.getLastRow(), 3).getValues();
-        for (var gpI = 1; gpI < gpKeys.length; gpI++) {
-          if (gpKeys[gpI][0] === gpUser.email && gpKeys[gpI][1] === gpSubject) {
-            var gpCells = gpSheet.getRange(gpI + 1, 4, 1, gpSheet.getLastColumn() - 3).getValues()[0];
-            var gpBlob = gpCells.filter(function (c) { return c !== "" && c != null; }).join("");
-            var gpState;
-            try {
-              gpState = JSON.parse(Utilities.ungzip(
-                Utilities.newBlob(Utilities.base64Decode(gpBlob), 'application/x-gzip')
-              ).getDataAsString());
-            } catch (gpErr) {
-              return ContentService.createTextOutput(JSON.stringify({
-                result: 'error', message: 'corrupt progress blob'
-              })).setMimeType(ContentService.MimeType.JSON);
-            }
-            sbBackfillProgress_(gpUser.email, gpSubject, Number(gpKeys[gpI][2]) || 0, gpState); // lazy backfill ชีต→Postgres (flag 6 ชม.), กลืน error
-            return ContentService.createTextOutput(JSON.stringify({
-              result: 'success', timestamp: Number(gpKeys[gpI][2]) || 0, state: gpState
-            })).setMimeType(ContentService.MimeType.JSON);
-          }
-        }
+      var gpFound = readProgressRow_(gpSheet, gpEmail, gpSubject);
+      if (!gpFound) {
+        return ContentService.createTextOutput(JSON.stringify({ result: 'empty' })).setMimeType(ContentService.MimeType.JSON);
       }
-      return ContentService.createTextOutput(JSON.stringify({ result: 'empty' })).setMimeType(ContentService.MimeType.JSON);
+      var gpState;
+      try {
+        gpState = progressReadState_(gpSheet, gpFound.row);
+      } catch (gpErr) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'corrupt progress blob'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      gpState.rev = gpFound.rev; // แถวเก่าไม่มี rev ใน blob — base ของ client ต้องเท่ากับ col C
+      sbBackfillProgress_(gpEmail, gpSubject, gpFound.rev, gpState); // lazy backfill ชีต→Postgres (flag 6 ชม.), กลืน error
+      return ContentService.createTextOutput(JSON.stringify({
+        result: 'success', timestamp: gpFound.rev, state: gpState
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     if (action === 'saveProgress') {
@@ -91,55 +85,35 @@ function doPost(e) {
       }
       var spSubject = String(data.subject || '').trim();
       var spState = data.state;
-      var spTs = spState && Number(spState.timestamp);
-      if (!spSubject || !spState || !spTs) {
+      if (!spSubject || !spState || typeof spState !== 'object' || !Array.isArray(spState.currentQuestionsState)) {
         return ContentService.createTextOutput(JSON.stringify({
-          result: 'error', message: 'missing subject/state/timestamp'
+          result: 'error', message: 'missing subject/state'
         })).setMimeType(ContentService.MimeType.JSON);
       }
-      // gzip นอก lock (งาน CPU ไม่ต้องถือ lock)
-      var spB64 = Utilities.base64Encode(
-        Utilities.gzip(Utilities.newBlob(JSON.stringify(spState), 'application/octet-stream')).getBytes()
-      );
-      var spChunks = [];
-      for (var spOff = 0; spOff < spB64.length; spOff += 45000) {
-        spChunks.push(spB64.substring(spOff, spOff + 45000));
-      }
+      progressExpand_(spState); // นอก lock (งาน CPU)
+      var spPre = progressPreEncode_(spState); // gzip นอก lock — ใต้ lock gzip ใหม่เฉพาะ merge/เคสหายาก
       var spLock = LockService.getScriptLock();
       if (!spLock.tryLock(15000)) {
         return ContentService.createTextOutput(JSON.stringify({
           result: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบสนองเนื่องจากโหลดสูง (Lock Timeout)'
         })).setMimeType(ContentService.MimeType.JSON);
       }
+      var spRes;
       try {
-        var spSheet = getOrCreateProgressSheet(doc);
-        // อ่านเฉพาะ 3 คอลัมน์ key (เหตุผลเดียวกับ getProgress — ห้ามอ่านคอลัมน์ blob ทั้งชีต)
-        var spKeys = spSheet.getRange(1, 1, spSheet.getLastRow(), 3).getValues();
-        var spRow = -1;
-        for (var spI = 1; spI < spKeys.length; spI++) {
-          if (spKeys[spI][0] === spUser.email && spKeys[spI][1] === spSubject) { spRow = spI + 1; break; }
-        }
-        if (spRow !== -1) {
-          var spStored = Number(spKeys[spRow - 1][2]) || 0;
-          // Overwrite guard: รับเฉพาะ state ที่ใหม่กว่า — เครื่องเก่าค้างหน้าจอจะทับของใหม่ไม่ได้
-          if (spStored >= spTs) {
-            return ContentService.createTextOutput(JSON.stringify({
-              result: 'stale', cloudTimestamp: spStored
-            })).setMimeType(ContentService.MimeType.JSON);
-          }
-          // เคลียร์ chunk เก่าทั้งแถว (เผื่อ blob ใหม่สั้นกว่า) แล้วเขียนทับ
-          var spLastCol = spSheet.getLastColumn();
-          if (spLastCol > 2) spSheet.getRange(spRow, 3, 1, spLastCol - 2).clearContent();
-          spSheet.getRange(spRow, 3, 1, 1 + spChunks.length).setValues([[spTs].concat(spChunks)]);
-        } else {
-          spSheet.appendRow([spUser.email, spSubject, spTs].concat(spChunks));
-        }
+        spRes = saveProgressCore_(doc, spUser.email, spSubject, spState, data.intent, spPre);
       } finally {
         spLock.releaseLock();
       }
-      // dual-write Postgres — นอก lock (D14), กลืน error; stale/ล้มเหลวฝั่ง PG ไม่กระทบผลลัพธ์ของชีต
-      sbMirrorProgress_(spUser.email, spSubject, spTs, spState);
-      return ContentService.createTextOutput(JSON.stringify({ result: 'success', timestamp: spTs })).setMimeType(ContentService.MimeType.JSON);
+      var spOut;
+      if (spRes.result === 'stale') {
+        spOut = { result: 'stale', rev: spRes.rev, cloudTimestamp: spRes.rev };
+      } else {
+        // dual-write Postgres — นอก lock (D14), กลืน error; stale/ล้มเหลวฝั่ง PG ไม่กระทบผลลัพธ์ของชีต
+        if (spRes.state) sbMirrorProgress_(progressEmailKey_(spUser.email), spSubject, spRes.rev, spRes.state);
+        spOut = { result: spRes.result, rev: spRes.rev, timestamp: spRes.rev };
+        if (spRes.result === 'merged') spOut.state = spRes.state;
+      }
+      return ContentService.createTextOutput(JSON.stringify(spOut)).setMimeType(ContentService.MimeType.JSON);
     }
 
     // บริจาค/อัปเดต IntelSphere key หนึ่งใบ (idempotent by API_Key) — public donation form, lock-free
