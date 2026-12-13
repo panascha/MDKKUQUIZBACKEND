@@ -1,0 +1,1327 @@
+[
+ {
+  "inner": "เพิ่มตัวเลือกเพื่อให้ตัวเลือกครบ 5 ตัวเลือก",
+  "isPadding": true,
+  "count": 485
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์",
+  "isPadding": false,
+  "count": 15
+ },
+ {
+  "inner": "เพิ่มเติมโจทย์ให้สมบูรณ์",
+  "isPadding": false,
+  "count": 14
+ },
+ {
+  "inner": "เพิ่มตัวเลือกและคำตอบ",
+  "isPadding": false,
+  "count": 12
+ },
+ {
+  "inner": "ให้ตัวเลือกที่เหมาะสม",
+  "isPadding": false,
+  "count": 10
+ },
+ {
+  "inner": "เพิ่มคำถามให้สมบูรณ์",
+  "isPadding": false,
+  "count": 6
+ },
+ {
+  "inner": "เนื่องจากโจทย์ในข้อสอบเดิมไม่สมบูรณ์",
+  "isPadding": false,
+  "count": 5
+ },
+ {
+  "inner": "เพิ่มตัวเลือกและคำอธิบายเนื่องจากต้นฉบับไม่มีตัวเลือกตอบ",
+  "isPadding": false,
+  "count": 4
+ },
+ {
+  "inner": "เพิ่มคำถามและตัวเลือกให้สมบูรณ์",
+  "isPadding": false,
+  "count": 4
+ },
+ {
+  "inner": "ปรับปรุงคำถามให้ชัดเจน",
+  "isPadding": false,
+  "count": 4
+ },
+ {
+  "inner": "เลือกตัวเลือกที่ถูกต้องตามหลักการ",
+  "isPadding": false,
+  "count": 4
+ },
+ {
+  "inner": "",
+  "isPadding": false,
+  "count": 3
+ },
+ {
+  "inner": "เพิ่มเติมโจทย์ให้สมบูรณ์และระบุลักษณะภาพ CXR",
+  "isPadding": false,
+  "count": 3
+ },
+ {
+  "inner": "ปรับปรุงโจทย์และเพิ่มตัวเลือกให้สมบูรณ์",
+  "isPadding": false,
+  "count": 3
+ },
+ {
+  "inner": "ปรับปรุงตัวเลือกภาษาไทยให้เป็นสากล",
+  "isPadding": false,
+  "count": 3
+ },
+ {
+  "inner": "สร้างคำถามและตัวเลือกให้สมบูรณ์ตามเนื้อหาการเรียนการสอน",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "สร้างตัวเลือกให้สมบูรณ์ตามเนื้อหาการเรียนการสอน",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "ปรับตัวเลือกให้ถูกต้องตามหลักการแพทย์ของ Modified Allen's test",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "แก้ไขโจทย์เนื่องจากโจทย์เดิมในต้นฉบับพิมพ์ผิดพลาดไม่ตรงกับตัวเลือก",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "ข้อใดคือการตรวจทางรังสีวิทยาที่เหมาะสมที่สุด",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "ข้อใดคือกลไกหลักที่ทำให้เกิดอาการดังกล่าว",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "แก้ไขตัวเลือกให้ไม่มีอักษรนำหน้าตามกฎข้อ 2",
+  "isPadding": false,
+  "count": 2
+ },
+ {
+  "inner": "โจทย์ระบุ 'An electrocardiogram revealed backflow...' ซึ่งในทางคลินิกการตรวจหา backflow จะใช้ Echocardiogram ไม่ใช่ Electrocardiogram",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยตรวจพบก้อนเนื้อในหัวใจที่มีก้านยึดติดบริเวณผนังกั้นหัวใจห้องบน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยอายุ 60 ปี มีอาการเหนื่อยง่ายและใจสั่น ตรวจ echocardiogram พบก้อนขนาด 6 ซม. มีลักษณะ heterogenous และเคลื่อนไหวได้ ยึดติดบริเวณ atrial septum",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยชายอายุ 18 ปี ตรวจพบความดันโลหิตที่แขน (brachial BP) สูงถึง 152/98 mmHg แต่ความดันโลหิตที่ขาต่ำกว่าปกติ โครงสร้างใดที่เกี่ยวข้องกับพยาธิสภาพนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยตรวจพบความดันโลหิตที่แขน 150/90 mmHg และความดันโลหิตที่ขา (popliteal) 100/80 mmHg ซึ่งเข้าได้กับภาวะ Coarctation of aorta หากไม่ได้รับการรักษาในระยะยาวจะเสี่ยงต่อการเกิดภาวะแทรกซ้อนใดมากที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "การให้ยา Enalapril ในผู้ป่วยหลังเกิดภาวะกล้ามเนื้อหัวใจตายเฉียบพลัน (post-STEMI) มีวัตถุประสงค์หลักเพื่ออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยหญิงเป็นโรคหัวใจล้มเหลว (HFrEF) ได้รับยา Furosemide และ ACEi อยู่แล้ว แต่ยังมีอาการบวมที่ขาทั้งสองข้าง ยาในกลุ่มใดที่ควรเพิ่มเพื่อช่วยลดอัตราการเสียชีวิต (mortality rate) ได้อย่างชัดเจน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดต่อไปนี้เป็นลักษณะหรือสาเหตุที่เข้าได้กับภาวะความดันโลหิตสูงชนิดปฐมภูมิ (Primary/Essential hypertension)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยตับอ่อนอักเสบเฉียบพลันตรวจพบระดับไขมันในเลือด TG 980 mg/dL, LDL 90 mg/dL, HDL 30 mg/dL ยาตัวใดเหมาะสมที่สุดในการรักษาเพื่อลดระดับไตรกลีเซอไรด์อย่างรวดเร็ว",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยความดันโลหิตสูงรุนแรงร่วมกับมีอวัยวะเป้าหมายถูกทำลาย (Malignant hypertension) ผลการตรวจทางพยาธิวิทยาของไต (renal biopsy) จะพบลักษณะใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือยาต้านฤทธิ์ (antidote) ที่จำเพาะสำหรับยาต้านการแข็งตัวของเลือด Dabigatran",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ยาเพิ่มการบีบตัวของหัวใจ (positive inotropic drugs) เช่น Milrinone ออกฤทธิ์ผ่านกลไกใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยอายุ 60 ปี เป็นโรคความดันโลหิตสูงเรื้อรังที่ควบคุมได้ไม่ดี จนเริ่มมีภาวะหัวใจล้มเหลวและตรวจพบหัวใจห้องล่างซ้ายโตและขยายขนาด (LV dilated) หัวใจห้องล่างซ้ายมีการปรับตัวทางพยาธิสภาพ (adaptation) ในระยะนี้อย่างไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยมาด้วยอาการเหนื่อยขณะออกแรง ตรวจร่างกายพบเสียง diastolic murmur ที่ apex ระดับความดัง grade 3 ซึ่งบ่งชี้ถึงภาวะ Mitral stenosis ภาวะแทรกซ้อนหรือสิ่งตรวจพบใดที่พบบ่อยที่สุดในผู้ป่วยรายนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยเด็กโรค Tetralogy of Fallot (TOF) ร้องไห้โยเยแล้วเกิดอาการเขียวเฉียบพลัน (hypoxic spell) กลไกการเกิดภาวะนี้คืออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยชายรักษาโรคความดันโลหิตสูงและหัวใจล้มเหลวด้วยยา Spironolactone แล้วเกิดภาวะเต้านมโตในเพศชาย (gynecomastia)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดระบุกลไกการออกฤทธิ์ของยาต้านการแข็งตัวของเลือดหรือยาต้านเกล็ดเลือดได้ถูกต้อง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผลข้างเคียงที่สำคัญของยาในกลุ่ม Selective aldosterone antagonist (เช่น Eplerenone) คืออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงพยาธิสภาพมหพยาธิวิทยา (gross pathology) ของสมองที่มีเลือดออกในเนื้อสมองบริเวณ basal ganglia เรียกว่าอะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงพยาธิสภาพของผนังกั้นหัวใจห้องบนมีรูรั่ว (Atrial Septal Defect: ASD) ภาวะแทรกซ้อนที่สำคัญและจำเพาะของรอยโรคนี้คืออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงพยาธิสภาพหัวใจพิการแต่กำเนิดชนิดเขียว โดยหลอดเลือดแดงใหญ่ Aorta ออกจากหัวใจห้องล่างขวา และ Pulmonary artery ออกจากหัวใจห้องล่างซ้าย เรียกว่าภาวะใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงพยาธิสภาพของหัวใจที่มีผนังหนาตัวและมีแคลเซียมเกาะรอบเยื่อหุ้มหัวใจจนเกิด Chronic constrictive pericarditis ร่วมกับลักษณะทางจุลพยาธิวิทยาที่พบ Langhans giant cells และ caseous necrosis บ่งชี้ถึงการติดเชื้อใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงหัวใจที่มีเยื่อหุ้มหัวใจหนาตัว แข็ง และมีพังผืดหรือแคลเซียมเกาะโดยรอบ บีบรัดหัวใจไม่ให้ขยายตัวได้เต็มที่ในระยะคลายตัว เรียกว่าโรคใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ตัวเลือกคำถามถูกสร้างขึ้นเพื่อให้เป็นคำถามแบบปรนัยที่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับตัวเลือกให้เป็นแบบปรนัย 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ตัวเลือกถูกปรับปรุงให้สุภาพและถูกต้องตามหลักวิชาการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เปลี่ยนตัวเลือก E จากภาษาไทยเป็นตัวเลือกทางการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุตำแหน่งฟังเสียงหัวใจที่ apex",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แทนที่ตัวเลือก 'มิมิมิมิมิมิ' ด้วยตัวเลือกที่ถูกต้องทางการแพทย์ และเพิ่มตัวเลือก I(to) in เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แทนที่ตัวเลือก 'มิมิมิมิมิ' ด้วยตัวเลือกที่ถูกต้องทางการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แทนที่ตัวเลือก 'มิมิมิมิ' ด้วยตัวเลือกที่ถูกต้องทางการแพทย์ และเพิ่มตัวเลือก decrease capillary hydrostatic pressure เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมคำถามและตัวเลือกให้สมบูรณ์ทางการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขเลขข้อจาก 59 เป็น 56 ตามลำดับที่ถูกต้อง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดอาการและระบุระดับของ AV block เป็น third-degree เพื่อให้สอดคล้องกับแนวทางการรักษา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคให้เป็นทางการและระบุเป้าหมายการรักษาเพื่อป้องกัน sudden cardiac death",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และเป็นทางการ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดเรื่องการปกป้องไตและการบดบังอาการน้ำตาลต่ำ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุภาวะ anaphylactic shock เพื่อให้สอดคล้องกับการใช้ Epinephrine 1:1000",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุบริบททางพยาธิวิทยา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุอาการที่นิ้วมือเพื่อความชัดเจนของ Raynaud phenomenon",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดกลไกการลด heart rate และ contractility เพื่อความชัดเจนทางคลินิก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุความเสี่ยงต่อการแตก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดด้านการทำงานของหัวใจและโมเลกุลเครื่องชี้วัดเพื่อให้คำถามมีความชัดเจน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดเรื่องความปลอดภัยและการหลีกเลี่ยงปฏิกิริยาระหว่างยา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุบริบทการทำ PCI",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับคำถามจาก Antihypertensive เป็น lipid-lowering agent เพื่อให้สอดคล้องกับตัวเลือกที่เป็นกลุ่มยา Statin ในข้อสอบจริง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุช่วงขนาดของยา Dopamine (moderate dose) เพื่อให้สอดคล้องกับฤทธิ์ Inotropic",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับคำว่า consultance เป็น conduction เพื่อความถูกต้องทางวิชาการ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุข้อบ่งชี้ในการใช้ในผู้ป่วย HF",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุกลไกการจำกัดการขยายตัวจากภายนอก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุคำว่า gynecomastia เพื่อความชัดเจนทางคลินิก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุสาเหตุจากโรคปอด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และปรับตัวเลือกให้ถูกต้องตามหลักสรีรวิทยา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุประเภทของ acidosis เป็น metabolic acidosis",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุบริบทของกระบวนการเกิด atherosclerosis",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุเงื่อนไขการรอดชีวิตที่ต้องอาศัยการผสมกันของเลือด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับรูปประโยคภาษาอังกฤษให้สมบูรณ์และระบุลักษณะของ diastolic dysfunction",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มรายละเอียดอาการและลักษณะ ECG เพื่อให้เป็นโจทย์ที่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุตำแหน่งทางกายวิภาคแทนรูปภาพวงกลมสีแดง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับโจทย์ให้ชัดเจนเกี่ยวกับภาวะ Hypoxic spell",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มคำถามและตัวเลือกทางการแพทย์เนื่องจากต้นฉบับไม่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดค่า Pressure of atrium เป็น 0 mmHg เนื่องจากต้นฉบับระบุว่าจำไม่ได้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มคำถามและตัวเลือกทางการแพทย์เนื่องจากต้นฉบับระบุว่าลืมคำถาม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับตัวเลือกให้สมบูรณ์ตามหลักการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกทางการแพทย์เนื่องจากต้นฉบับไม่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงตัวเลือกให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงตัวเลือกให้สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มเติมโจทย์และตัวเลือกเพื่อให้เป็นคำถามที่สมบูรณ์ทางคลินิก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อประเมินคุณภาพของสิ่งส่งตรวจเสมหะจากภาพจุลทรรศน์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อเลือกการวินิจฉัยและยาปฏิชีวนะที่เหมาะสม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุเชื้อก่อโรคจากภาพย้อมแกรมและยาที่เหมาะสม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุชนิดของเชื้อราและวิธีการตรวจวินิจฉัย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุสกุลของเชื้อและยาที่ใช้รักษา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุการวินิจฉัยและลักษณะทางพยาธิวิทยา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุชื่อสามัญและโปรตีนก่อภูมิแพ้หลัก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุชนิดพยาธิและภาวะติดเชื้อร่วมที่พบบ่อย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุการวินิจฉัยและลักษณะเฉพาะของเชื้อก่อโรค",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แปลงเป็นคำถามปรนัยเพื่อระบุสารละลายที่ใช้ลดความหนืดและกระตุ้นเสมหะ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "อาการแสดงและประวัติเข้าได้กับโรคติดเชื้อเรื้อรัง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "จากภาพรังสีทรวงอก (CXR) แสดง lobar consolidation ที่ปอดขวา และเพิ่มตัวเลือกตัวลวงให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ในกรณีผู้ป่วยมีภาวะน้ำในช่องเยื่อหุ้มปอด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เลือกข้อที่เหมาะสมที่สุดตามแนวทางรักษา Croup",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "อ้างอิงจากภาพ CXR ที่แสดงลักษณะ diffuse interstitial infiltration",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "Penicillium marneffei",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "Rifampin",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยมีอาการคออักเสบและมีเยื่อไฟบรินปกคลุม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดง granuloma ที่มี caseous necrosis",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "การย้อมสีพิเศษในผู้ป่วย Pneumocystis jirovecii pneumonia",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาวะนี้มักพบในเด็กที่มีอาการหายใจเสียงดัง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดงเส้นใยที่มีเหล็กเกาะ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพแสดง Masson body ในถุงลม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "การเปลี่ยนแปลงของหลอดเลือดในภาวะติดเชื้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มสาเหตุการผ่าตัด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "สร้างคำถามจากข้อมูลที่ให้มา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุชื่อโรค",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุลักษณะทางรังสีวิทยาของ Lordotic view",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุลักษณะทางรังสีวิทยาที่พบในโรคนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุชื่อโรคที่สงสัย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มเติมโจทย์และตัวเลือก E เพื่อให้เป็นคำถามที่สมบูรณ์เกี่ยวกับการแบ่งเซลล์สืบพันธุ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 76 และเพิ่มเติมตัวเลือก E เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 77 และเพิ่มเติมตัวเลือก E เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 78 และสร้างตัวเลือก 5 ข้อตามกฎของ Naegele's rule",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 79 และเพิ่มเติมตัวเลือก A, B, C, D เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 80",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 81 และเพิ่มเติมตัวเลือก A, B, D, E เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 82 และเพิ่มเติมตัวเลือก E เพื่อให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กำหนดเลขข้อเป็น 83 และสร้างตัวเลือก 5 ข้อเพื่อความสมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกและคำถามให้สมบูรณ์เนื่องจากต้นฉบับไม่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำผิดจาก spermatocyte เป็น oocyte ในตัวเลือกเพื่อความถูกต้องทางวิชาการ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับเปลี่ยนตัวเลือก E เป็น Tetanus เพื่อให้มีคำตอบที่ถูกต้องทางวิชาการ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกและคำตอบที่สมบูรณ์เนื่องจากต้นฉบับขาดหาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกและคำตอบที่สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(Health Belief Model)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมคำว่า mediates ในช่องว่าง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เปลี่ยนตัวเลือก E เป็น ADHD เพื่อความถูกต้องทางคลินิก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วย PKU ต้องหลีกเลี่ยงสารให้ความหวานที่มี phenylalanine",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "วิตามินที่พบมากในผักและผลไม้คือ Vitamin C",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เนื่องจากโจทย์ขาดข้อมูลผู้ป่วยดั้งเดิม สมมติว่าผู้ป่วยมีภาวะ severe dehydration หรือ hypovolemic shock ที่ต้องการ isotonic fluid resuscitation",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เลือกคู่ที่เหมาะสมที่สุดตามหลักการ buffer",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปฏิกิริยาใดใน Krebs cycle ที่ให้ ATP หรือ GTP",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ต้นฉบับพิมพ์ตกหล่นจาก Acne vulgaris เป็น vulgaris",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ต้นฉบับพิมพ์ย่อจาก lichen simplex chronicus หรือ atopic dermatitis เป็น lichen",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ต้นฉบับพิมพ์ตกหล่นจาก cold sore เป็น cold wound",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "โจทย์ข้อนี้อ้างอิงถึงรูปภาพหน้าปกหรือสไลด์ประกอบการเรียนการสอนเรื่องหูดข้าวสุก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "โจทย์อ้างอิงถึงรูปภาพรอยโรคตุ่มน้ำใสกลุ่มบนพื้นแดงคล้ายเริมหรืออีสุกอีใส",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก anti-drug เป็น acne drug",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก whivh topical durug เป็น which topical drug",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก times purities เป็น tinea capitis/pityriasis",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขเลขข้อซ้ำจากต้นฉบับ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมตัวเลือก D และ E เป็นค่าว่างเนื่องจากต้นฉบับขาดหาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมตัวเลือก B, C, D, E เป็นค่าว่างเนื่องจากต้นฉบับขาดหาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมตัวเลือก C, D, E เป็นค่าว่างเนื่องจากต้นฉบับขาดหาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมตัวเลือก E เป็นค่าว่างเนื่องจากต้นฉบับขาดหาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขช่วงอายุผู้ป่วยจาก woman เป็น girl เนื่องจากอายุ 2 ปี",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับคำถามจากตัวเลือกที่เป็นแมลงพาหะนำโรค",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มโจทย์และอาการทางคลินิกเนื่องจากต้นฉบับมีเพียงข้อความ 'มีรูป ultrasound มา'",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับโจทย์ภาษาไทยให้เป็นภาษาอังกฤษและเพิ่มรายละเอียดอาการทางคลินิกเพื่อความสมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มคำว่า 'eosinophiluria' เพื่อให้ครบ triad และปรับปรุงข้อความภาษาไทยให้สมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงโจทย์ภาษาไทยให้เป็นภาษาอังกฤษและเพิ่มรายละเอียดตัวเลือกเพื่อความสมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยมีประวัติ hypotension รุนแรงก่อนหน้านี้ ตรวจปัสสาวะพบ muddy brown granular casts",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยมีภาวะ High anion gap metabolic acidosis (HAGMA) จากภาวะ Diabetic ketoacidosis (DKA) ตรวจร่างกายและผลทางห้องปฏิบัติการจะสอดคล้องกับข้อใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กลไกหลักที่ทำให้เกิดภาวะแคลเซียมในเลือดต่ำ (Hypocalcemia) ในผู้ป่วยโรคไตเรื้อรัง (CKD) คืออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกให้ครบ 5 ตัวเลือก และปรับบริบทจุดเกาะต้น/ปลายของ ...",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงตัวเลือกให้มีความถูกต้องทางวิชาการและครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกให้ครบ 5 ตัวเลือกและระบุตำแหน่งตีบแคบของท่อไตให้ชัดเจน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงตัวเลือกให้ถูกต้องตามหลักวิชาการและครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับปรุงหน่วยปัสสาวะเป็น 4 L/day และเพิ่มตัวเลือกให้ครบ 5 ตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือการวินิจฉัยที่น่าจะเป็นที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือกลไกการเกิดโรคที่สอดคล้องที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือคำจำกัดความทางพยาธิวิทยาที่ถูกต้องที่สุดสำหรับพยาธิสภาพนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือลักษณะทางพยาธิวิทยาที่ตรวจพบ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือลักษณะทางพยาธิวิทยาที่พบได้บ่อยที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือลักษณะทางพยาธิวิทยาที่พบในโรคไตจากเบาหวาน (Diabetic Nephropathy)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือการรักษาหรือการจัดการที่เหมาะสมที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือปัจจัยเสี่ยงหลักในการเกิดการติดเชื้อในระบบทางเดินปัสสาวะ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือสาเหตุหรือปัจจัยกระตุ้นหลักที่ทำให้เกิดพยาธิสภาพนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือสาเหตุของอาการแสดงทางคลินิกดังกล่าว",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ความผิดปกติหรือการกลายพันธุ์ของ Factor H สัมพันธ์กับโรคไตในข้อใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือผลข้างเคียงที่สำคัญของยานี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือกลไกการออกฤทธิ์ของยานี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือกลไกการออกฤทธิ์ของยาที่ใช้รักษาภาวะนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ควรเลือกให้สารน้ำชนิดใดในการกู้ชีพ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "สารน้ำชนิดใดที่เหมาะสมที่สุดในการรักษาผู้ป่วยไข้เลือดออกที่มีภาวะ plasma leakage",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผลึกในปัสสาวะรูปทรงปริซึม (Prism shape) สัมพันธ์กับนิ่วชนิดใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือนิ่วที่สอดคล้องกับลักษณะดังกล่าว",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผลึกในปัสสาวะรูปซองจดหมาย (Envelope shape) สัมพันธ์กับนิ่วชนิดใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือการตรวจทางรังสีวิทยาที่ไม่ใช้รังสีเอกซ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือการตรวจทางรังสีวิทยาที่ต้องอาศัยการทำงานของไตในการขับสารทึบรังสี",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "พยาธิสภาพหรือเชื้อก่อโรคในข้อใดเป็นสาเหตุหลักของการเกิดปัสสาวะเป็นน้ำนม (chyluria)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือกลไกการเกิดพยาธิสภาพที่ถูกต้อง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือการออกกำลังกายที่เหมาะสมที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือสัดส่วนของเส้นใยกล้ามเนื้อที่เหมาะสมที่สุดสำหรับนักกีฬาวิ่งมาราธอน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "สร้างตัวเลือกเปอร์เซ็นต์ที่สอดคล้องกับหลักการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เรียบเรียงโจทย์และตัวเลือกให้สมบูรณ์ตามหลักการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับเปลี่ยนตัวเลือกข้อ E เป็น Nephrotic syndrome เพื่อให้มีคำตอบที่ถูกต้องทางการแพทย์ เนื่องจากตัวเลือกเดิมไม่มีข้อใดที่ทำให้เกิด edema จาก decreased plasma oncotic pressure โดยตรง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "สร้างตัวเลือก 5 ข้อที่สอดคล้องกับแนวทางการสืบค้นทางคลินิก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "กลไกหลักคือการเพิ่ม sodium delivery ไปยัง collecting duct",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือก D และ E เพื่อให้ครอบคลุมคำตอบที่ถูกต้องทั้งสองข้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือก C, D, E เพื่อให้ครบตามมาตรฐานการรักษานิ่วยูริก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก nephrotic เป็น nephrotoxic",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก volvaptan เป็น Tolvaptan",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "What is the most specific autoantibody to confirm the diagnosis of Systemic Lupus Erythematosus?",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกเพิ่มเติมสำหรับลักษณะทางพยาธิวิทยาของ Minimal Change Disease",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกเชื้อปรสิตก่อโรค",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกยาปฏิชีวนะที่ครอบคลุมเชื้อ Pseudomonas aeruginosa",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มตัวเลือกเกี่ยวกับการดำเนินโรคไปสู่ ESRD",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ต้นฉบับไม่มีตัวเลือก Latissimus dorsi ซึ่งเป็นคำตอบที่ถูกต้องที่สุดตามหลักกายวิภาคศาสตร์ แต่ในตัวเลือกที่ให้มา Teres major ทำหน้าที่คล้ายกันมากที่สุด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ทั้ง Cephalic vein และ Lateral pectoral n. ต่างก็เจาะผ่าน costocoracoid membrane ซึ่งเป็นส่วนหนึ่งของ clavipectoral fascia ตามตำรากายวิภาคศาสตร์มาตรฐาน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อนี้ UAA เป็น stop codon กลาย เป็น UCA ได้ amino acid ทำให้โปรตีนยาวขึ้น",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "Autosomal recessive inheritance",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "สมมติฐานรวม stop codon ในสาย mRNA และตัด start codon ออกตามหลักการแปลรหัสจริง",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมตัวเลือกและคำอธิบายเนื่องจากโจทย์ต้นฉบับเป็นคำถามปลายเปิดไม่มีตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมคำว่า discharge และเพิ่มตัวเลือกให้ครบ 5 ข้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ระบุยาในตัวเลือก A ให้ชัดและเพิ่มตัวเลือกให้ครบ 5 ข้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มบริบทแผลที่อวัยวะเพศ ประโยคคำถาม และเพิ่มตัวเลือกให้ครบ 5 ข้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มประวัติมีบุตรยาก ระบุเป้าหมายการตรวจ และเพิ่มตัวเลือกให้ครบ 5 ข้อ",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มอาการนำ ผลผ่าตัด ประโยคคำถาม และตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับเป็นคำถามเลือกคำตอบเดียวเรื่องผลของ estrogen และเพิ่มตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เพิ่มอายุ ระยะเวลาอาการ ผลตรวจร่างกาย และตัวเลือก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพ Gross ของมดลูกที่มีก้อนเนื้องอกกลม ขอบเขตชัดเจน เนื้อแน่นสีขาวอมชมพู ลายคล้ายก้นหอย (whorled pattern) และภาพ Histo แสดง spindle smooth muscle cells เรียงตัวตัดกัน",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ภาพ Gross ของก้อนเนื้อเต้านมขอบเขตไม่ชัดเจน แข็งคล้ายหิน และภาพ Histo แสดงเซลล์มะเร็งเรียงตัวเป็นกลุ่มหรือสายแทรกซึมผ่าน basement membrane",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "จะมีลักษณะทางเพศภายนอกและภายในเป็นอย่างไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(Müllerian Inhibiting Factor)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(ระบุตำแหน่งทางกายวิภาค)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(Testis-Determining Factor)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(รูปภาพแสดงเม็ดเลือดขาวชนิด Polymorphonuclear leukocyte (PMN) ที่มี Barr body 1 อัน)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(เส้นเลือดที่ระบายเลือดจากริดสีดวงทวารภายนอก)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(จุดอ้างอิงทางกายวิภาคสำหรับการบล็อกเส้นประสาท pudendal)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(การแพร่กระจายของมะเร็งอัณฑะไปยังต่อมน้ำเหลืองใด)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(กล้ามเนื้อที่ได้รับผลกระทบจากการคลอดบุตรทำให้เกิดปัญหาการขับถ่าย)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(ระยะห่างระหว่าง ischial spines ที่สำคัญในการคลอดปกติ)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(สาเหตุของผิวเต้านมลักษณะคล้ายเปลือกส้ม)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(Gubernaculum มีต้นกำเนิดมาจากส่วนใด)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(เซลล์ใดที่ไม่ได้รับผลกระทบจากความผิดปกติของการแยกโครโมโซมใน meiosis I)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(อสุจิถูกปล่อยออกมาหลัง spermiogenesis ในระยะใด)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(โครงสร้าง axoneme แบบ 9+2 พบได้ที่ส่วนใด)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "(เด็กหญิงอายุ 7 ปี มีภาวะเป็นสาวก่อนกำหนด จะรักษาด้วยยาใด)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ตัวเลือกที่ถูกต้องคือช่องทางผ่าน posterior fornix ของช่องคลอด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ผู้ป่วยได้รับการวินิจฉัยว่าเป็นมะเร็งรังไข่และผลตรวจพบว่ามีการกลายพันธุ์ของยีน BRCA1 ซึ่งเป็นปัจจัยเสี่ยงทางพันธุกรรมที่สำคัญ ควรพิจารณาการจัดการเพิ่มเติมเพื่อลดความเสี่ยงในอนาคต",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เป็นลักษณะทางคลินิกที่พบได้ในภาวะใด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "และมี karyotype เป็น 46,XX หรือ 46,XY",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ที่มักเกี่ยวข้องกับภาวะนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ในบรรดาเซลล์ squamous epithelial cells ที่พบในช่องคลอดและปากมดลูก",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ซึ่งเป็นภาวะต่อมลูกหมากโต",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ที่เกี่ยวข้องกับการสร้างฮอร์โมนเพศชาย",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ที่สามารถตรวจพบได้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ในบริบทของโรคเต้านม",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ที่พบบ่อยที่สุดคืออะไร",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เกี่ยวกับสาเหตุของภาวะนี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ที่ทำให้เกิดเลือดออกมากหลังคลอด",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขตัวสะกดชื่อยาจาก epoprostanal เป็น epoprostenol",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ข้อใดคือกลไกการเกิดโรคจากประวัตินี้",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "คำนวณช่วง Target Heart Rate สำหรับการออกกำลังกายแบบแอโรบิกที่ 60-80% ของ Max HR",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขชื่อยีนจาก FRG3 เป็น FGFR3 ตามหลักวิชาการแพทย์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำว่า triangular space of axilla เป็น triangular space of posterior shoulder ตามหลักกายวิภาคศาสตร์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำว่า hold adduct เป็น hold abduct ตามบริบททางคลินิกของการกางแขนค้างไว้ที่ 90 องศา",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับคำถามเป็นตำแหน่งทางอนาโตมีที่ใช้คลำชีพจร carotid artery",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดจาก Swab เป็น Stab wound (แผลถูกแทง)",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำว่า carotid gland เป็น parotid gland ตามหลักกายวิภาคศาสตร์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำว่า camper like lesion เป็น cramp-like pain ตามอาการของ claudication",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "ปรับคำถามเป็นโครงสร้างประสาทที่โดนกดทับใน tarsal tunnel syndrome",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "เติมคำว่า 'A 25-' หน้า years old เพื่อให้ประโยคสมบูรณ์",
+  "isPadding": false,
+  "count": 1
+ },
+ {
+  "inner": "แก้ไขคำสะกดผิดจาก deague เป็น dengue และ hemorrhage เป็น hemorrhagic",
+  "isPadding": false,
+  "count": 1
+ }
+]
