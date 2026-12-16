@@ -240,20 +240,22 @@ function sbLogWriteFail_(fn, msg) {
  * stale ฝั่ง PG = ชีตกับ PG ไม่ตรงกัน → log เป็น POSTGRES_MIRROR_FAIL ด้วย
  * สำเร็จ → ตั้ง flag ของ sbBackfillProgress_ ให้ getProgress รอบถัดไปไม่ต้องยิง PG ซ้ำ
  */
-function sbMirrorProgress_(email, subject, ts, state) {
+// deviceId = slot ของ ProgressSlots (014: 5-arg save_progress) · ว่าง = แถว legacy (4-arg เดิม, ไม่ส่ง p_device_id)
+function sbMirrorProgress_(email, subject, ts, state, deviceId) {
   if (!sbEnabled_()) return null;
-  var res = sbWriteNow_('save_progress', {
-    p_email: String(email), p_subject: String(subject), p_ts: Number(ts), p_state: state
-  });
+  var body = { p_email: String(email), p_subject: String(subject), p_ts: Number(ts), p_state: state };
+  if (deviceId) body.p_device_id = String(deviceId);
+  var res = sbWriteNow_('save_progress', body);
   if (res && res.result === 'stale') sbLogWriteFail_('save_progress', 'stale ts ' + ts + ' (pg ' + res.cloudTimestamp + ')');
   if (res && !res.error && res.result === 'success') {
-    try { CacheService.getScriptCache().put(sbProgressFlagKey_(email, subject, ts), '1', 21600); } catch (e) {}
+    try { CacheService.getScriptCache().put(sbProgressFlagKey_(email, subject, ts, deviceId), '1', 21600); } catch (e) {}
   }
   return res;
 }
 
-function sbProgressFlagKey_(email, subject, ts) {
-  return 'sbpg_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, email + '|' + subject + '|' + ts));
+function sbProgressFlagKey_(email, subject, ts, deviceId) {
+  var k = email + '|' + subject + '|' + ts + (deviceId ? '|' + deviceId : '');
+  return 'sbpg_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, k));
 }
 
 /**

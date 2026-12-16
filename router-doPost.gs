@@ -48,16 +48,34 @@ function doPost(e) {
           result: 'error', message: 'missing subject'
         })).setMimeType(ContentService.MimeType.JSON);
       }
-      // อ่านเฉพาะ 3 คอลัมน์ key ก่อน (ห้าม getDataRange ทั้งชีต — คอลัมน์ blob ใหญ่) · email ไม่สนตัวพิมพ์
+      // อ่านเฉพาะคอลัมน์ key ก่อน (ห้าม getDataRange ทั้งชีต — คอลัมน์ blob ใหญ่) แล้วอ่านแถวเดียว + ตรวจ key ซ้ำ · email ไม่สนตัวพิมพ์
       var gpEmail = progressEmailKey_(gpUser.email);
+      if (data.deviceId !== undefined) {
+        // client ใหม่ (multi-device slots): ไม่มี slotId = รายการ slot + own · มี slotId = state ของ slot นั้น
+        if (!progressDeviceIdValid_(data.deviceId)) {
+          return ContentService.createTextOutput(JSON.stringify({
+            result: 'error', message: 'bad deviceId'
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var gpOut;
+        if (data.slotId) {
+          var gpSlot = progressReadSlotById_(doc, gpEmail, gpSubject, String(data.slotId));
+          if (!gpSlot) gpOut = { result: 'empty' };
+          else if (gpSlot.corrupt) gpOut = { result: 'error', message: 'corrupt progress blob' };
+          else gpOut = { result: 'success', rev: gpSlot.rev, state: gpSlot.state };
+        } else {
+          gpOut = progressListSlots_(doc, gpEmail, gpSubject, data.deviceId);
+        }
+        return ContentService.createTextOutput(JSON.stringify(gpOut)).setMimeType(ContentService.MimeType.JSON);
+      }
       var gpSheet = doc.getSheetByName("Progress");
-      var gpFound = readProgressRow_(gpSheet, gpEmail, gpSubject);
+      var gpFound = gpSheet && progressLegacyFind_(gpSheet, gpEmail, gpSubject);
       if (!gpFound) {
         return ContentService.createTextOutput(JSON.stringify({ result: 'empty' })).setMimeType(ContentService.MimeType.JSON);
       }
       var gpState;
       try {
-        gpState = progressReadState_(gpSheet, gpFound.row);
+        gpState = progressDecode_(gpFound.cells);
       } catch (gpErr) {
         return ContentService.createTextOutput(JSON.stringify({
           result: 'error', message: 'corrupt progress blob'
@@ -91,6 +109,27 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
       progressExpand_(spState); // นอก lock (งาน CPU)
+      var spDevice = data.deviceId;
+      var spSlot = spDevice !== undefined;
+      if (spSlot && !progressDeviceIdValid_(spDevice)) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'bad deviceId'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var spPickedMerge = false;
+      if (spSlot && data.mergeSlotId) {
+        // ปุ่ม Merge ใน picker: รวม local (รวมคำตอบที่ยังไม่ได้ส่ง) กับ slot ที่เลือก แล้วเข้า path ปกติของ slot ตัวเอง
+        var spSrc = progressReadSlotById_(doc, progressEmailKey_(spUser.email), spSubject, String(data.mergeSlotId));
+        if (!spSrc || spSrc.corrupt || !progressMergeable_(spState, spSrc.state)) {
+          return ContentService.createTextOutput(JSON.stringify({
+            result: 'error', message: 'merge not possible'
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
+        var spBase = spState.rev;
+        spState = progressMerge_(spState, progressExpand_(spSrc.state));
+        spState.rev = spBase;
+        spPickedMerge = true;
+      }
       var spPre = progressPreEncode_(spState); // gzip นอก lock — ใต้ lock gzip ใหม่เฉพาะ merge/เคสหายาก
       var spLock = LockService.getScriptLock();
       if (!spLock.tryLock(15000)) {
@@ -100,7 +139,11 @@ function doPost(e) {
       }
       var spRes;
       try {
-        spRes = saveProgressCore_(doc, spUser.email, spSubject, spState, data.intent, spPre);
+        spRes = spSlot
+          ? saveProgressSlotCore_(doc, spUser.email, spSubject, spDevice, spState, {
+            intent: data.intent, label: data.label, correct: data.summary && data.summary.correct, pre: spPre
+          })
+          : saveProgressCore_(doc, spUser.email, spSubject, spState, data.intent, spPre);
       } finally {
         spLock.releaseLock();
       }
@@ -109,11 +152,52 @@ function doPost(e) {
         spOut = { result: 'stale', rev: spRes.rev, cloudTimestamp: spRes.rev };
       } else {
         // dual-write Postgres — นอก lock (D14), กลืน error; stale/ล้มเหลวฝั่ง PG ไม่กระทบผลลัพธ์ของชีต
-        if (spRes.state) sbMirrorProgress_(progressEmailKey_(spUser.email), spSubject, spRes.rev, spRes.state);
-        spOut = { result: spRes.result, rev: spRes.rev, timestamp: spRes.rev };
-        if (spRes.result === 'merged') spOut.state = spRes.state;
+        if (spRes.state) sbMirrorProgress_(progressEmailKey_(spUser.email), spSubject, spRes.rev, spRes.state, spSlot ? spDevice : null);
+        var spResult = spPickedMerge && spRes.state ? 'merged' : spRes.result;
+        spOut = { result: spResult, rev: spRes.rev, timestamp: spRes.rev };
+        if (spResult === 'merged') spOut.state = spRes.state;
       }
       return ContentService.createTextOutput(JSON.stringify(spOut)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // picker: ลบ slot (เคลียร์ในที่) / เปลี่ยนชื่ออุปกรณ์ — localized 15s lock + โควตา rl_prog_ เดียวกับ saveProgress
+    if (action === 'deleteProgressSlot' || action === 'renameProgressDevice') {
+      if (!checkActionRateLimit('rl_prog_', data.sessionToken || 'anon', 60)) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'ซิงค์บ่อยเกินไป กรุณาลองใหม่ภายหลัง'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var psUser = verifyAnySession(data.sessionToken);
+      if (!psUser) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'session_expired'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var psSlotId = String(data.slotId || '');
+      var psSubject = String(data.subject || '').trim();
+      var psBad = action === 'deleteProgressSlot'
+        ? (!psSubject || (psSlotId !== 'legacy' && !progressDeviceIdValid_(psSlotId)))
+        : !progressDeviceIdValid_(psSlotId);
+      if (psBad) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'bad slotId/subject'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var psLock = LockService.getScriptLock();
+      if (!psLock.tryLock(15000)) {
+        return ContentService.createTextOutput(JSON.stringify({
+          result: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบสนองเนื่องจากโหลดสูง (Lock Timeout)'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var psRes;
+      try {
+        psRes = action === 'deleteProgressSlot'
+          ? deleteProgressSlotCore_(doc, psUser.email, psSubject, psSlotId)
+          : renameProgressDeviceCore_(doc, psUser.email, psSlotId, data.label);
+      } finally {
+        psLock.releaseLock();
+      }
+      return ContentService.createTextOutput(JSON.stringify(psRes)).setMimeType(ContentService.MimeType.JSON);
     }
 
     // บริจาค/อัปเดต IntelSphere key หนึ่งใบ (idempotent by API_Key) — public donation form, lock-free

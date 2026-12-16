@@ -374,6 +374,235 @@ function saveProgressCore_(doc, email, subject, state, intent, pre) {
   return { result: merged ? 'merged' : 'success', rev: rev, state: final };
 }
 
+// ── Progress slots: หนึ่งแถวต่อ (email, subject, deviceId) ในชีต ProgressSlots ─────────────────────────
+// ชีต Progress เดิม = ช่อง 'legacy' (GAS/client เก่ายังอ่านเขียนได้เหมือนเดิม) · ไม่มี deleteRow เด็ดขาด:
+// ลบ = เคลียร์ในที่ (เก็บ Email/Subject ไว้ให้เจ้าของเดิมนำแถวกลับมาใช้) — getProgress ไม่มี lock จึงตรวจ key ซ้ำทุกครั้งที่อ่าน blob
+var PROGRESS_SLOT_CAP = 5;
+var PROGRESS_SLOT_META = 9; // A–I = Email|Subject|DeviceId|Rev|Label|Answered|Total|Correct|Mode · blob เริ่ม col J
+var PROGRESS_DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+var PROGRESS_LEGACY_LABEL = 'อุปกรณ์เดิม (ก่อนแยกเครื่อง)';
+
+function getOrCreateProgressSlotsSheet(ss) {
+  var sheet = ss.getSheetByName("ProgressSlots");
+  if (!sheet) {
+    sheet = ss.insertSheet("ProgressSlots");
+    sheet.appendRow(["Email", "Subject", "DeviceId", "Rev", "Label", "Answered", "Total", "Correct", "Mode", "Blob"]);
+    sheet.getRange(1, 1, 1, 10).setFontWeight("bold").setBackground("#d0e0f0");
+  }
+  return sheet;
+}
+
+function progressDeviceIdValid_(id) {
+  return typeof id === 'string' && id !== 'legacy' && PROGRESS_DEVICE_RE.test(id);
+}
+
+// ตัดเหลือ 40 ตัว + ตัด = + - @ นำหน้า (กันชีตตีความเป็นสูตร)
+function progressLabel_(label) {
+  return String(label || '').replace(/\s+/g, ' ').trim().slice(0, 40).replace(/^[=+\-@\s]+/, '') || 'อุปกรณ์';
+}
+
+function progressBlankRow_(n) {
+  var out = [];
+  for (var i = 0; i < n; i++) out.push('');
+  return out;
+}
+
+// อ่านทั้งแถวในครั้งเดียวแล้วตรวจ key — แถวอาจเปลี่ยนเจ้าของระหว่าง scan กับ read · คืน values หรือ null
+function progressReadRowChecked_(sheet, row, matches) {
+  var vals = sheet.getRange(row, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+  return matches(vals) ? vals : null;
+}
+
+// แถว legacy ของ (email, subject): {row, rev, cells} หรือ null · แถวขยับระหว่างอ่าน → scan ใหม่ (สูงสุด 2 ครั้ง)
+function progressLegacyFind_(sheet, emailKey, subject) {
+  for (var attempt = 0; attempt < 3; attempt++) {
+    var found = readProgressRow_(sheet, emailKey, subject);
+    if (!found) return null;
+    var vals = progressReadRowChecked_(sheet, found.row, function (v) {
+      return progressEmailKey_(v[0]) === emailKey && v[1] === subject && (Number(v[2]) || 0) === found.rev;
+    });
+    if (vals) return { row: found.row, rev: found.rev, cells: vals.slice(3) };
+  }
+  throw new Error('progress row moved during read');
+}
+
+// อ่านเฉพาะคอลัมน์ A–I (ห้ามดึง blob ทั้งชีต)
+function progressScanSlots_(sheet) {
+  var n = sheet.getLastRow();
+  if (n < 2) return [];
+  return sheet.getRange(2, 1, n - 1, PROGRESS_SLOT_META).getValues().map(function (v, i) {
+    return {
+      row: i + 2, email: progressEmailKey_(v[0]), subject: String(v[1]), device: String(v[2] || ''),
+      rev: Number(v[3]) || 0, label: String(v[4] || ''), answered: Number(v[5]) || 0,
+      total: Number(v[6]) || 0, correct: Number(v[7]) || 0, mode: String(v[8] || '')
+    };
+  });
+}
+
+// slot ของ (email, subject, deviceId) พร้อม state · scan = ผล scan ที่มีอยู่แล้ว (ใช้รอบแรก) · null = ไม่มี
+function progressSlotRead_(sheet, emailKey, subject, deviceId, scan) {
+  for (var attempt = 0; attempt < 3; attempt++) {
+    var rows = scan || progressScanSlots_(sheet);
+    scan = null;
+    var hit = rows.filter(function (s) { return s.email === emailKey && s.subject === subject && s.device === deviceId; })[0];
+    if (!hit) return null;
+    var vals = progressReadRowChecked_(sheet, hit.row, function (v) {
+      return progressEmailKey_(v[0]) === emailKey && String(v[1]) === subject && String(v[2]) === deviceId;
+    });
+    if (vals) {
+      hit.state = progressDecode_(vals.slice(PROGRESS_SLOT_META));
+      hit.state.rev = hit.rev;
+      return hit;
+    }
+  }
+  throw new Error('progress slot moved during read');
+}
+
+// state ของ slotId ใดๆ ของผู้ใช้ ('legacy' = ชีต Progress) · {rev, state} | {corrupt:true} | null
+function progressReadSlotById_(doc, emailKey, subject, slotId) {
+  if (slotId === 'legacy') {
+    var lsheet = doc.getSheetByName("Progress");
+    var leg = lsheet && progressLegacyFind_(lsheet, emailKey, subject);
+    if (!leg) return null;
+    try {
+      var st = progressDecode_(leg.cells);
+      st.rev = leg.rev;
+      return { rev: leg.rev, state: st };
+    } catch (e) {
+      return { corrupt: true, rev: leg.rev };
+    }
+  }
+  if (!progressDeviceIdValid_(slotId)) return null;
+  var sheet = doc.getSheetByName("ProgressSlots");
+  var hit = sheet && progressSlotRead_(sheet, emailKey, subject, slotId);
+  return hit ? { rev: hit.rev, state: hit.state } : null;
+}
+
+// getProgress ของ client ใหม่: own = slot ของเครื่องนี้ (พร้อม state), slots = ช่องอื่น (metadata เท่านั้น) + 'legacy'
+// blob legacy เสียต้องไม่ทำให้ทั้ง response พัง — แสดงเป็น corrupt ให้ผู้ใช้กดลบได้
+function progressListSlots_(doc, emailKey, subject, deviceId) {
+  var out = { result: 'success', own: null, slots: [] };
+  var sheet = doc.getSheetByName("ProgressSlots");
+  if (sheet) {
+    var scan = progressScanSlots_(sheet);
+    var hasOwn = false;
+    scan.forEach(function (s) {
+      if (s.email !== emailKey || s.subject !== subject || !s.device) return;
+      if (s.device === deviceId) { hasOwn = true; return; }
+      out.slots.push({ slotId: s.device, label: s.label, rev: s.rev, answered: s.answered, total: s.total, correct: s.correct, mode: s.mode });
+    });
+    if (hasOwn) {
+      try {
+        var own = progressSlotRead_(sheet, emailKey, subject, deviceId, scan);
+        if (own) out.own = { rev: own.rev, state: own.state };
+      } catch (e) {
+        out.ownCorrupt = true;
+      }
+    }
+  }
+  var lsheet = doc.getSheetByName("Progress");
+  var leg = lsheet && progressLegacyFind_(lsheet, emailKey, subject);
+  if (leg) {
+    try {
+      var st = progressDecode_(leg.cells);
+      out.slots.push({
+        slotId: 'legacy', label: PROGRESS_LEGACY_LABEL, rev: leg.rev, answered: progressAnswered_(st),
+        total: (st.currentQuestionsState || []).length, correct: null, mode: progressModeKey_(st)
+      });
+    } catch (e) {
+      out.slots.push({ slotId: 'legacy', label: PROGRESS_LEGACY_LABEL, rev: leg.rev, corrupt: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * saveProgress ของ client ใหม่ (เรียกใต้ lock) · state ขยายแล้ว
+ * opts = {intent, label, correct, pre} · กติกา rev/merge เหมือน saveProgressCore_ แต่ไม่มีสาขา legacy (ไม่มี rev = base 0)
+ * แถวใหม่: แถวที่ล้างแล้วของ (email, subject) เดิมก่อน → ถ้าครบ PROGRESS_SLOT_CAP ทับแถว rev ต่ำสุดของคู่นี้ → ไม่งั้นต่อท้าย
+ * Answered/Total คำนวณจาก state สุดท้าย · Correct มาจาก client
+ */
+function saveProgressSlotCore_(doc, email, subject, deviceId, state, opts) {
+  var emailKey = progressEmailKey_(email);
+  var sheet = getOrCreateProgressSlotsSheet(doc);
+  var scan = progressScanSlots_(sheet);
+  var mine = scan.filter(function (s) { return s.email === emailKey && s.subject === subject; });
+  var own = mine.filter(function (s) { return s.device === deviceId; })[0] || null;
+  var answered = progressAnswered_(state);
+  if (!own && answered === 0) return { result: 'success', rev: 0 }; // ห้ามสร้างแถวจากชุดว่าง แม้ intent overwrite
+  var stored = own ? own.rev : 0;
+  var final = state;
+  var merged = false;
+  if (own && opts.intent !== 'overwrite' && (Number(state.rev) || 0) !== stored) {
+    if (answered === 0) return { result: 'stale', rev: stored };
+    var cur = progressSlotRead_(sheet, emailKey, subject, deviceId, scan);
+    if (!cur || !progressMergeable_(state, cur.state)) return { result: 'stale', rev: stored };
+    final = progressMerge_(state, progressExpand_(cur.state));
+    merged = true;
+  }
+  var usePre = !merged && opts.pre && opts.pre.rev > stored;
+  var rev = usePre ? opts.pre.rev : Math.max(Date.now(), stored + 1);
+  final.rev = rev;
+  final.timestamp = rev;
+  var label = own && own.label ? own.label : progressLabel_(opts.label);
+  var rowVals = [emailKey, subject, deviceId, rev, label, progressAnswered_(final), (final.currentQuestionsState || []).length,
+    Number(opts.correct) || 0, progressModeKey_(final)].concat(usePre ? opts.pre.chunks : progressEncode_(final));
+  var target = own ? own.row : 0;
+  if (!target) {
+    var cleared = mine.filter(function (s) { return !s.device; })[0];
+    var live = mine.filter(function (s) { return s.device; });
+    if (cleared) target = cleared.row;
+    else if (live.length >= PROGRESS_SLOT_CAP) target = live.sort(function (a, b) { return a.rev - b.rev; })[0].row;
+  }
+  if (target) {
+    var width = Math.max(sheet.getLastColumn(), rowVals.length);
+    while (rowVals.length < width) rowVals.push('');
+    sheet.getRange(target, 1, 1, width).setValues([rowVals]);
+  } else {
+    sheet.appendRow(rowVals);
+  }
+  return { result: merged ? 'merged' : 'success', rev: rev, state: final };
+}
+
+// ลบ slot ของผู้ใช้เอง (ใต้ lock) · 'legacy' = ล้างทั้งแถว Progress (รวม Email — GAS เก่าจะไม่เจอแถวนี้อีก, ไม่ต้อง decode)
+// slot อื่น = ล้าง DeviceId..blob เก็บ Email/Subject · ไม่เจอ = สำเร็จเฉยๆ (idempotent, slotId ของคนอื่นไม่ match email)
+function deleteProgressSlotCore_(doc, email, subject, slotId) {
+  var emailKey = progressEmailKey_(email);
+  if (slotId === 'legacy') {
+    var lsheet = doc.getSheetByName("Progress");
+    if (!lsheet || lsheet.getLastRow() < 2) return { result: 'success', cleared: 0 };
+    var keys = lsheet.getRange(1, 1, lsheet.getLastRow(), 2).getValues();
+    var lw = Math.max(lsheet.getLastColumn(), 4);
+    var n = 0;
+    for (var i = 1; i < keys.length; i++) {
+      if (progressEmailKey_(keys[i][0]) === emailKey && keys[i][1] === subject) {
+        lsheet.getRange(i + 1, 1, 1, lw).setValues([progressBlankRow_(lw)]);
+        n++;
+      }
+    }
+    return { result: 'success', cleared: n };
+  }
+  var sheet = doc.getSheetByName("ProgressSlots");
+  if (!sheet) return { result: 'success', cleared: 0 };
+  var w = Math.max(sheet.getLastColumn(), PROGRESS_SLOT_META + 1);
+  var hits = progressScanSlots_(sheet).filter(function (s) {
+    return s.email === emailKey && s.subject === subject && s.device === slotId;
+  });
+  hits.forEach(function (s) { sheet.getRange(s.row, 3, 1, w - 2).setValues([progressBlankRow_(w - 2)]); });
+  return { result: 'success', cleared: hits.length };
+}
+
+// เปลี่ยนชื่ออุปกรณ์ทุกแถวของ (email, slotId) ทุกวิชา (ใต้ lock)
+function renameProgressDeviceCore_(doc, email, slotId, label) {
+  var emailKey = progressEmailKey_(email);
+  var sheet = doc.getSheetByName("ProgressSlots");
+  var clean = progressLabel_(label);
+  if (!sheet) return { result: 'success', label: clean, updated: 0 };
+  var hits = progressScanSlots_(sheet).filter(function (s) { return s.email === emailKey && s.device === slotId; });
+  hits.forEach(function (s) { sheet.getRange(s.row, 5).setValue(clean); });
+  return { result: 'success', label: clean, updated: hits.length };
+}
+
 function cleanupSessionsByEmail(sheet, email) {
   var data = sheet.getDataRange().getValues();
   for (var i = data.length - 1; i >= 1; i--) {
