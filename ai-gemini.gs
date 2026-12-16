@@ -354,7 +354,7 @@ function getAvailableAIKey(provider, preferredModel, reserveCount, avoidModels) 
 /**
  * หักโควต้าหลังเรียก AI สำเร็จ — ลด <usedModel>_Remaining ของแถว key นั้นลง 1
  */
-function updateAIUsage(apiKeyInfo, usedModel) {
+function updateAIUsage(apiKeyInfo, usedModel, count) {
   var sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(AI_CONFIG_SHEET_NAME);
   if (!sheet) return;
   var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
@@ -363,7 +363,7 @@ function updateAIUsage(apiKeyInfo, usedModel) {
     var cell = sheet.getRange(apiKeyInfo.index, remCol + 1);
     var remaining = Number(cell.getValue());
     if (isNaN(remaining)) remaining = 0;
-    cell.setValue(Math.max(0, remaining - 1));
+    cell.setValue(Math.max(0, remaining - (count || 1)));
   }
   var colLastUsed = headers.indexOf("Last_Used");
   if (colLastUsed >= 0) sheet.getRange(apiKeyInfo.index, colLastUsed + 1).setValue(new Date());
@@ -1332,7 +1332,7 @@ function geminiFetchOnce_(model, apiKey, payload, expectJson) {
 
 // engine: เดิน modelChain × thinking variants จนสำเร็จ / fatal / ครบ maxAttempts / งบเวลาใกล้หมด
 // cfg = { apiKeyInfo, modelChain, buildPayload(model, variantFlag), tryThinkingVariants, expectJson, maxAttempts, onRecitation,
-//         maxStartElapsedMs?, overloadFree?, maxFetches? }
+//         maxStartElapsedMs?, overloadFree?, maxFetches?, recordUsage?(model) }
 // คืน { ok:true, text, json, finishReason, usage, model } หรือ { ok:false, error, reason:'fatal'|'max-attempts'|'exec-budget'|'chain-end' }
 // pass 0 เคารพ breaker (ข้ามโมเดล down/cooling) · pass 1 รันเฉพาะเมื่อ pass 0 ไม่ได้ยิงเลยสักครั้ง:
 // breaker เป็น load-shedding ไม่ใช่ประตูปิดตาย — งาน batch (report-vote auto-apply, verify-questions) ไม่มีคนกด retry
@@ -1365,7 +1365,8 @@ function executeGeminiWithAutoFallback_(cfg) {
           note_(model + ": ok");
           clearModelUnavailable_(model);
           // หักโควต้าจุดเดียว (โมเดลที่ใช้จริง อาจเป็น fallback) — write พังห้ามทิ้งคำตอบที่ได้มาแล้ว
-          try { updateAIUsage(cfg.apiKeyInfo, model); } catch (ue) { console.warn("updateAIUsage failed: " + ue.message); }
+          // cfg.recordUsage: ผู้เรียก hot-path (glossary) สะสมการหักแล้วเขียนเป็นก้อน แทนเขียนชีตทุก call
+          try { if (cfg.recordUsage) cfg.recordUsage(model); else updateAIUsage(cfg.apiKeyInfo, model); } catch (ue) { console.warn("updateAIUsage failed: " + ue.message); }
           return { ok: true, text: r.text, json: r.json, finishReason: r.finishReason, usage: r.usage, model: model, trail: trail };
         }
         // โมเดลที่เลิกให้บริการ (404) ไม่ใช่สาเหตุจริง — ถ้ามี error ก่อนหน้า (เช่น overload) เก็บอันนั้นไว้ให้ผู้ใช้เห็น; trail ยังบันทึกครบ

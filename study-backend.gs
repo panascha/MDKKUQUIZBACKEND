@@ -747,6 +747,91 @@ function glossaryLookupCached(subject, normKey) {
   return null;
 }
 
+// askGlossaryTerm LLM: flash-lite จาก pool ของเราก่อน (fetch <1s) แล้วตกไป IntelSphere GLOSSARY_MODEL (~9s) เมื่อพลาด
+// pick ของ key ถูก cache + การหักโควต้าสะสมเป็นก้อน เพราะ getAvailableAIKey + updateAIUsage กิน sheet I/O ~3s ต่อ tap (bench 2026-12-16)
+var GLOSSARY_POOL_MODEL = "gemini-3.5-flash-lite";
+var GLOSSARY_POOL_PICK_KEY = "gl_pool_pick";
+var GLOSSARY_POOL_PICK_TTL = 600;
+var GLOSSARY_POOL_USAGE_FLUSH = 10;
+
+var GLOSSARY_POOL_NONE_TTL = 120;
+
+// ScriptProperties ไม่ใช่ CacheService: tap วันละ 1-3 ครั้ง → counter ใน cache หมดอายุ 6 ชม. ก่อนครบก้อน = หักหาย
+function glossaryPoolUsage_(pick, model) {
+  var props = PropertiesService.getScriptProperties();
+  var k = "gl_pool_used:" + pick.index + ":" + model;
+  var n = (parseInt(props.getProperty(k), 10) || 0) + 1;
+  if (n < GLOSSARY_POOL_USAGE_FLUSH) { props.setProperty(k, String(n)); return; }
+  props.deleteProperty(k);
+  updateAIUsage(pick, model, n);
+}
+
+// คืน { content, path:'pool'|'is', model } — throw เฉพาะเมื่อ IntelSphere fallback ก็พัง (router จับเหมือนเดิม)
+function glossaryAskLlm_(prompt) {
+  var t0 = Date.now(), cache = CacheService.getScriptCache();
+  var lite = GLOSSARY_POOL_MODEL, fallback = null, liteMs = 0, pick = null;
+  // เช็ค circuit ก่อนแตะชีต: ช่วง lite ล่มไม่ควรจ่าย getAvailableAIKey ทุก tap
+  if (isModelDown_(lite)) fallback = "lite-down";
+  else {
+    var cached = cache.get(GLOSSARY_POOL_PICK_KEY);
+    if (cached === "none") fallback = "no-pool-key";
+    else {
+      try { pick = JSON.parse(cached || "null"); } catch (e) { pick = null; }
+      if (!pick) {
+        var fresh = getAvailableAIKey("Gemini", lite);
+        if (fresh && fresh.model === lite) {
+          pick = { key: fresh.key, index: fresh.index, model: lite };
+          cache.put(GLOSSARY_POOL_PICK_KEY, JSON.stringify(pick), GLOSSARY_POOL_PICK_TTL);
+        } else {
+          cache.put(GLOSSARY_POOL_PICK_KEY, "none", GLOSSARY_POOL_NONE_TTL);
+          fallback = "no-pool-key";
+        }
+      }
+    }
+  }
+  var pickMs = Date.now() - t0;
+  function log_(path, model, extra) {
+    console.log("[glossaryLlm]" + JSON.stringify(Object.assign({ path: path, model: model, fallback: fallback,
+      ms: { pick: pickMs, lite: liteMs, total: Date.now() - t0 } }, extra || {})));
+  }
+
+  if (fallback) { /* lite-down / no-pool-key: pick cache stays as is */ }
+  else if (isModelCoolingDown_(pick.key, lite)) { fallback = "lite-cooldown"; cache.remove(GLOSSARY_POOL_PICK_KEY); }
+  else {
+    var tl = Date.now();
+    var r = executeGeminiWithAutoFallback_({
+      apiKeyInfo: pick,
+      modelChain: [lite],
+      buildPayload: function () {
+        return { contents: [{ parts: [{ text: prompt }] }],
+                 generationConfig: { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 1024 } };
+      },
+      tryThinkingVariants: false,
+      expectJson: false,
+      maxAttempts: 1,
+      recordUsage: function (model) { glossaryPoolUsage_(pick, model); }
+    });
+    liteMs = Date.now() - tl;
+    if (r.ok) {
+      var parsed = parseGlossaryJson(r.text);
+      if (parsed && parsed.en) { log_("pool", r.model); return { content: r.text, path: "pool", model: r.model }; }
+      fallback = "lite-parse";
+    } else {
+      fallback = "lite: " + String(r.error || r.reason).substring(0, 80);
+    }
+    cache.remove(GLOSSARY_POOL_PICK_KEY);
+  }
+
+  try {
+    var is = executeChatbotQuery(prompt, GLOSSARY_MODEL, 1);
+    log_("is", is.servedModel || GLOSSARY_MODEL);
+    return { content: is.content, path: "is", model: is.servedModel || GLOSSARY_MODEL };
+  } catch (isErr) {
+    log_("is", GLOSSARY_MODEL, { error: String(isErr && isErr.message || isErr).substring(0, 120) });
+    throw isErr;
+  }
+}
+
 // prompt §2.2 ปรับสำหรับ "คำเดียว" + ประโยคแวดล้อม (disambiguation) — สั่งให้คืน JSON object เดียว
 function buildGlossaryTermPrompt(word, sentence) {
   return "สกัดความหมายศัพท์แพทย์ของคำที่กำหนด โดยใช้ประโยคแวดล้อมช่วย disambiguate. " +

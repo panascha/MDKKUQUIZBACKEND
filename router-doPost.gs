@@ -955,10 +955,10 @@ function doPost(e) {
           result: 'success', term: glHit, cached: true
         })).setMimeType(ContentService.MimeType.JSON);
       }
-      // (2) LLM lock-free (cheap flash tier) — ผ่าน IntelSphere path เดียวกับ askAIExpert
+      // (2) LLM lock-free — pool flash-lite ก่อน, IntelSphere GLOSSARY_MODEL เป็น fallback (study-backend.gs glossaryAskLlm_)
       var glParsed;
       try {
-        var glRaw = executeChatbotQuery(buildGlossaryTermPrompt(data.word, data.sentence), GLOSSARY_MODEL, 1);
+        var glRaw = glossaryAskLlm_(buildGlossaryTermPrompt(data.word, data.sentence));
         glParsed = parseGlossaryJson(glRaw.content);
       } catch (glErr) {
         return ContentService.createTextOutput(JSON.stringify({
