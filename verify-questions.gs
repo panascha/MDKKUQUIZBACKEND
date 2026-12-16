@@ -17,10 +17,10 @@
 
 // Candidate model id: plain id = IntelSphere; "aistudio:<id>" = personal Google AI Studio pool (AI_Config/AI_Models).
 var VERIFY_AISTUDIO_PREFIX = 'aistudio:';
-var VERIFY_DEFAULTS = { solverA: 'deepseek-v4.1-flash-maas', solverB: 'gemini-4-argon', judge: 'aistudio:gemini-3.5-flash' };
+var VERIFY_DEFAULTS = { solverA: 'deepseek-v4.1-flash-maas', solverB: 'gemini-3.8-flash', judge: 'aistudio:gemini-3.5-flash' };
 var VERIFY_FALLBACKS = {
   solverA: ['glm-5.2-maas', 'qwen3.8-27b', 'grok-4.7'],
-  solverB: ['grok-4.7', 'gemini-3.8-flash', 'glm-5.2-maas']
+  solverB: ['grok-4.7', 'glm-5.2-maas']
 };
 // Q3 (2026-11-29): once the IntelSphere part of a chain is exhausted, cross into AI_Config.
 var VERIFY_CROSS_POOL = ['aistudio:gemini-3.5-flash', 'aistudio:gemini-3.5-flash-lite'];
@@ -29,7 +29,7 @@ var VERIFY_AISTUDIO_JUDGES = ['aistudio:gemini-3.5-flash', 'aistudio:gemini-3.5-
 var VERIFY_SOLVER_INTELSPHERE_MAX = 2; // requested + 1 IntelSphere fallback, then 1 AI Studio → ≤3 calls per solver
 var VERIFY_JUDGE_MAX = 2;
 // Q4: students may pick, but only from this list (∩ live catalog). Small gemma models are excluded on purpose.
-var VERIFY_STUDENT_MODEL_WHITELIST = ['deepseek-v4.1-flash-maas', 'gemini-4-argon', 'gemini-3.8-flash', 'grok-4.7', 'glm-5.2-maas', 'qwen3.8-27b'];
+var VERIFY_STUDENT_MODEL_WHITELIST = ['deepseek-v4.1-flash-maas', 'gemini-3.8-flash', 'grok-4.7', 'glm-5.2-maas', 'qwen3.8-27b'];
 
 // How IntelSphere candidates receive images: 'https' (lh3 image_url) | 'data' (base64 data: URI) | 'none'
 // (IntelSphere treated as non-vision; only aistudio:* reads images). Set from the gateway probe result.

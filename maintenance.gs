@@ -979,10 +979,10 @@ var PROVIDER_MODEL_MAP = {
 };
 
 // Hardcoded fallback catalog — used ONLY when the live GET /models fetch AND the PropertiesService snapshot both fail.
-// Synced 2026-11-29 against the live 12-model list.
+// Synced 2026-11-29 against the live 12-model list; Gemini 2026-12-10 (argon/hydrogen/carbon withdrawn, 404).
 var PROVIDER_MODELS_FALLBACK = {
   "Deepseek": ["deepseek-v4.1-flash-maas"],
-  "Gemini":   ["gemini-4-argon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-3.8-flash"],
+  "Gemini":   ["gemini-3.8-flash"],
   "KKULocal": ["gemma4-e4b", "gemma4-12b", "gemma4-26b", "qwen3.8-27b", "medgemma1.5-4b"],
   "xAI":      ["grok-4.7"],
   "ZAI":      ["glm-5.2-maas"]
