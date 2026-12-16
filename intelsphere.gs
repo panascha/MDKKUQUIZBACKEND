@@ -407,6 +407,15 @@ function getActiveIntelSphereKey(requestedProvider, reservedKeySet) {
       });
     }
   }
+  // 1b. ข้าม (key, provider) ที่เพิ่งโดน 429 (cooldown ใน CacheService) — อ่านทีเดียวด้วย getAll
+  // cache ล่ม → ไม่กรอง (ดีกว่าทำ request ล้ม)
+  if (candidates.length > 0) {
+    try {
+      var coolKeys = candidates.map(intelSphere429CacheKey_);
+      var cooling = CacheService.getScriptCache().getAll(coolKeys) || {};
+      candidates = candidates.filter(function(c, idx) { return !cooling[coolKeys[idx]]; });
+    } catch (eCache) { console.warn("[IntelSphere] 429 cooldown read failed: " + eCache.message); }
+  }
   if (candidates.length === 0) return null; // ไม่มี key ที่ใช้ได้เลย
 
   // 2. เคารพ provider ที่นิสิตเลือกถ้ายังมีโควต้า ไม่งั้น draw จาก pool ทั้งหมด
@@ -424,6 +433,35 @@ function getActiveIntelSphereKey(requestedProvider, reservedKeySet) {
     if (dart <= 0) return pool[k];
   }
   return pool[pool.length - 1]; // float-rounding safety
+}
+
+// cache key ห้ามมี API key ดิบ → ใช้ md5
+function intelSphere429CacheKey_(c) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(c.key), Utilities.Charset.UTF_8);
+  var hex = "";
+  for (var i = 0; i < d.length; i++) hex += ("0" + (d[i] & 0xff).toString(16)).slice(-2);
+  return "is429_" + hex + "_" + c.provider;
+}
+
+// error text ของ gateway: { error: "..." } หรือ { error: { message } } หรือ non-JSON
+function intelSphereErrText_(response) {
+  var raw = response.getContentText();
+  try {
+    var err = JSON.parse(raw).error;
+    if (err && typeof err === "object") err = err.message;
+    return String(err || raw);
+  } catch (e) { return raw; }
+}
+
+function intelSphereRetryAfterSec_(response) {
+  var h = (typeof response.getAllHeaders === "function") ? response.getAllHeaders() : {};
+  for (var name in h) {
+    if (name.toLowerCase() === "retry-after") {
+      var n = parseInt(h[name], 10);
+      if (n > 0) return Math.min(Math.max(n, 30), 300);
+    }
+  }
+  return 60;
 }
 
 // ยิงคำถามไป IntelSphere พร้อม rotation: quota-exhausted → provider ถัดไป, invalid key → key ถัดไป
@@ -532,9 +570,7 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
   }
 
   if (code === 401) {
-    var errText = "";
-    try { errText = JSON.parse(response.getContentText()).error || response.getContentText(); }
-    catch (e) { errText = response.getContentText(); }
+    var errText = intelSphereErrText_(response);
 
     var ss2 = SpreadsheetApp.openById(SHEET_ID);
     var sheet2 = ss2.getSheetByName(INTELSPHERE_SHEET_NAME);
@@ -577,6 +613,29 @@ function executeChatbotQuery(prompt, requestedModel, attempt, maxTokens, imageUr
       return textOnly;
     }
     throw new Error("เกิดข้อผิดพลาดในการส่งคำขอ กรุณาลองใหม่อีกครั้ง");
+  }
+
+  if (code === 429) {
+    var errText429 = intelSphereErrText_(response);
+    var retrySec = intelSphereRetryAfterSec_(response);
+    console.warn("[IntelSphere] 429 model=" + actualModel + " provider=" + keyObj.provider +
+      " key=…" + String(keyObj.key).slice(-4) + " retryAfter=" + retrySec + "s body=" + errText429.slice(0, 300));
+    if (errText429.indexOf("reached daily limit") >= 0) {
+      SpreadsheetApp.openById(SHEET_ID).getSheetByName(INTELSPHERE_SHEET_NAME)
+        .getRange(keyObj.rowIndex, keyObj.remainingCol).setValue(0);
+      SpreadsheetApp.flush();
+    } else {
+      try { CacheService.getScriptCache().put(intelSphere429CacheKey_(keyObj), "1", retrySec); }
+      catch (eCache) { console.warn("[IntelSphere] 429 cooldown write failed: " + eCache.message); }
+    }
+    try {
+      return executeChatbotQuery(prompt, requestedModel, attempt + 1, maxTokens, imageUrls, opts);
+    } catch (e429) {
+      if (strict && e429.message.indexOf("strict: no ") === 0) {
+        throw new Error("strict: HTTP 429 on " + actualModel + " (no other " + keyObj.provider + " key)");
+      }
+      throw e429;
+    }
   }
 
   // 500/503/gateway — ไม่พยายาม JSON.parse body ที่อาจไม่ใช่ JSON
