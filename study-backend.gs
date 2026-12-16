@@ -818,8 +818,9 @@ function glossaryAskLlm_(prompt) {
       fallback = "lite-parse";
     } else {
       fallback = "lite: " + String(r.error || r.reason).substring(0, 80);
+      // ทิ้ง pick เฉพาะ key เสีย (fatal): 503 มี circuit ของโมเดล, 429 มี cooldown ที่เช็คข้างบนอยู่แล้ว, parse พัง = key ยังดี
+      if (r.reason === "fatal") cache.remove(GLOSSARY_POOL_PICK_KEY);
     }
-    cache.remove(GLOSSARY_POOL_PICK_KEY);
   }
 
   try {

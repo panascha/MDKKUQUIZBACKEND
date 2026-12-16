@@ -7,7 +7,7 @@ const srcs = files.map(f => { const s = fs.readFileSync(path.join(root, f), 'utf
 const LITE = 'gemini-3.5-flash-lite';
 const GOOD = JSON.stringify({ en: 'hepatomegaly', th: 'ตับโต', root: 'hepato- + -megaly', parts: ['hepato-', '', '-megaly'], def_th: 'ตับโต' });
 
-// lite: 'ok' | 'overload' | 'quota' | 'garbage'; pick: key object or null
+// lite: 'ok' | 'overload' | 'quota' | 'fatal' | 'garbage'; pick: key object or null
 function makeCtx(opts) {
   const o = Object.assign({ lite: 'ok', pick: { key: 'K1', index: 2, model: LITE, fallbackModels: [LITE] } }, opts);
   const cache = Object.assign({}, o.preCache || {});
@@ -26,6 +26,7 @@ function makeCtx(opts) {
         const model = url.match(/models\/([^:]+):/)[1];
         log.fetched.push(model);
         if (o.lite === 'overload') return { getResponseCode: () => 503, getContentText: () => JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } }), getAllHeaders: () => ({}) };
+        if (o.lite === 'fatal') return { getResponseCode: () => 403, getContentText: () => JSON.stringify({ error: { message: 'API key not valid' } }), getAllHeaders: () => ({}) };
         if (o.lite === 'quota') return { getResponseCode: () => 429, getContentText: () => JSON.stringify({ error: { message: 'quota' } }), getAllHeaders: () => ({}) };
         const text = o.lite === 'garbage' ? 'sorry, here is the meaning' : GOOD;
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }), getAllHeaders: () => ({}) };
@@ -91,10 +92,26 @@ check('5 cached key on RPM cooldown -> skip lite, pick dropped', () => {
   assert.strictEqual(r.path, 'is'); assert.strictEqual(log.fetched.length, 1);
   assert.ok(!Object.keys(cache).some(k => k.indexOf('gl_pool_pick') === 0), 'pick still cached');
 });
-check('5 lite failure drops cached pick', () => {
+const pickCached = cache => Object.keys(cache).some(k => k.indexOf('gl_pool_pick') === 0);
+check('5 fatal key error drops cached pick', () => {
+  const { ctx, log, cache } = makeCtx({ lite: 'fatal' });
+  const r = ctx.glossaryAskLlm_('p');
+  assert.strictEqual(r.path, 'is'); assert.deepStrictEqual(log.fetched, [LITE]);
+  assert.ok(!pickCached(cache), 'pick still cached');
+});
+check('5 lite overload keeps pick (model circuit handles it)', () => {
   const { ctx, cache } = makeCtx({ lite: 'overload' });
   ctx.glossaryAskLlm_('p');
-  assert.ok(!Object.keys(cache).some(k => k.indexOf('gl_pool_pick') === 0), 'pick still cached');
+  assert.ok(pickCached(cache), 'pick dropped on 503');
+});
+check('5 lite-parse failure keeps pick, next call skips getAvailableAIKey', () => {
+  const { ctx, log, cache } = makeCtx({ lite: 'garbage' });
+  ctx.glossaryAskLlm_('p');
+  assert.strictEqual(lastLog(log).fallback, 'lite-parse');
+  assert.ok(pickCached(cache), 'pick dropped on parse failure');
+  ctx.glossaryAskLlm_('p');
+  assert.strictEqual(log.picks, 1);
+  assert.deepStrictEqual(log.fetched, [LITE, LITE]);
 });
 check('6 second call reuses cached pick (no getAvailableAIKey, no per-call sheet write)', () => {
   const { ctx, log } = makeCtx();
