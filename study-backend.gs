@@ -766,6 +766,17 @@ function glossaryPoolUsage_(pick, model) {
   updateAIUsage(pick, model, n);
 }
 
+// responseSchema: bench 2026-12-16 lite คืน bare array ไม่มี key "parts" = JSON พัง 21/88 → บังคับรูปที่ parseGlossaryJson ต้องการ
+function glossaryPoolGenConfig_() {
+  var s = { type: "STRING" };
+  return {
+    responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 1024,
+    responseSchema: { type: "OBJECT",
+      properties: { en: s, th: s, root: s, parts: { type: "ARRAY", items: s }, def_th: s },
+      required: ["en", "th", "root", "parts", "def_th"] }
+  };
+}
+
 // คืน { content, path:'pool'|'is', model } — throw เฉพาะเมื่อ IntelSphere fallback ก็พัง (router จับเหมือนเดิม)
 function glossaryAskLlm_(prompt) {
   var t0 = Date.now(), cache = CacheService.getScriptCache();
@@ -803,8 +814,7 @@ function glossaryAskLlm_(prompt) {
       apiKeyInfo: pick,
       modelChain: [lite],
       buildPayload: function () {
-        return { contents: [{ parts: [{ text: prompt }] }],
-                 generationConfig: { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 1024 } };
+        return { contents: [{ parts: [{ text: prompt }] }], generationConfig: glossaryPoolGenConfig_() };
       },
       tryThinkingVariants: false,
       expectJson: false,

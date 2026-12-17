@@ -11,7 +11,7 @@ const GOOD = JSON.stringify({ en: 'hepatomegaly', th: 'ตับโต', root: '
 function makeCtx(opts) {
   const o = Object.assign({ lite: 'ok', pick: { key: 'K1', index: 2, model: LITE, fallbackModels: [LITE] } }, opts);
   const cache = Object.assign({}, o.preCache || {});
-  const log = { fetched: [], picks: 0, usage: [], is: 0, lines: [] };
+  const log = { fetched: [], payloads: [], picks: 0, usage: [], is: 0, lines: [] };
   const ctx = {
     console: { log: (...a) => log.lines.push(a.join(' ')), warn() {}, error() {} },
     EXEC_START_MS: Date.now(),
@@ -22,9 +22,10 @@ function makeCtx(opts) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (('p:' + k) in cache ? cache['p:' + k] : null), setProperty: (k, v) => { cache['p:' + k] = String(v); }, deleteProperty: k => { delete cache['p:' + k]; } }) },
     Utilities: { formatDate: () => '2026-12-16' },
     UrlFetchApp: {
-      fetch: (url) => {
+      fetch: (url, opts) => {
         const model = url.match(/models\/([^:]+):/)[1];
         log.fetched.push(model);
+        log.payloads.push(JSON.parse(opts.payload));
         if (o.lite === 'overload') return { getResponseCode: () => 503, getContentText: () => JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } }), getAllHeaders: () => ({}) };
         if (o.lite === 'fatal') return { getResponseCode: () => 403, getContentText: () => JSON.stringify({ error: { message: 'API key not valid' } }), getAllHeaders: () => ({}) };
         if (o.lite === 'quota') return { getResponseCode: () => 429, getContentText: () => JSON.stringify({ error: { message: 'quota' } }), getAllHeaders: () => ({}) };
@@ -123,6 +124,14 @@ check('6 usage flushed in one batched write', () => {
   const { ctx, log } = makeCtx();
   for (let i = 0; i < ctx.GLOSSARY_POOL_USAGE_FLUSH; i++) ctx.glossaryAskLlm_('p');
   assert.deepStrictEqual(log.usage, [{ index: 2, model: LITE, n: ctx.GLOSSARY_POOL_USAGE_FLUSH }]);
+});
+check('8 lite request carries the JSON schema parseGlossaryJson needs', () => {
+  const { ctx, log } = makeCtx();
+  ctx.glossaryAskLlm_('p');
+  const g = log.payloads[0].generationConfig;
+  assert.strictEqual(g.responseMimeType, 'application/json');
+  assert.strictEqual(g.responseSchema.properties.parts.type, 'ARRAY');
+  assert.deepStrictEqual(g.responseSchema.required.slice().sort(), ['def_th', 'en', 'parts', 'root', 'th']);
 });
 check('7 other engine callers still write usage per call', () => {
   const { ctx, log } = makeCtx();
